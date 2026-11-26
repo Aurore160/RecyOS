@@ -19,3 +19,11 @@
    technique de la zone des bacs, donc du cote de l'ouverture de depot (position 0).
    Decide par le CTO le 08/11/2026. Les positions des bacs sont des distances a partir de cette origine. */
 #define NEMA_ORIGINE_COTE_MOTEUR 1
+
+/* Chariot (25/11) : VALEURS SUPPOSEES, a verifier au banc (T5). */
+/* Niveau de la broche DIR qui deplace le chariot VERS l'origine (cote moteur, M18). 0 ou 1 selon le cablage du moteur : a verifier a vide. */
+#define NEMA_DIR_VERS_ORIGINE_NIVEAU 0
+/* Etat lu par aw9523b_lire_di() quand le M18 detecte le chariot (bit a 1 = DI active). Depend du type NPN/PNP et de l'inversion des DI (T16, non verifie). */
+#define NEMA_M18_ACTIF_NIVEAU 1
+/* Numero de la DI du M18 (1 a 8) : DI6. */
+#define NEMA_M18_DI 6

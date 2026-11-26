@@ -8,10 +8,18 @@
 #include <string.h>
 #include "securite.h"
 
+/* Courses mesurees de test, passees en ligne de commande : -DSEC_VERIN_COURSE_PLASTIQUE_MS=50000UL -DSEC_VERIN_COURSE_NON_RECYCLABLE_MS=50000UL
+ * (la config livree les laisse a 0 = non mesurees : voir test_plan_compactage.c). */
+#if SEC_VERIN_COURSE_PLASTIQUE_MS != 50000 || SEC_VERIN_COURSE_NON_RECYCLABLE_MS != 50000
+#error "compiler test_securite.c avec -DSEC_VERIN_COURSE_PLASTIQUE_MS=50000UL -DSEC_VERIN_COURSE_NON_RECYCLABLE_MS=50000UL"
+#endif
+
 static int nb_tests = 0;
 #define CHECK(c) do { nb_tests++; if (!(c)) { printf("ECHEC ligne %d : %s\n", __LINE__, #c); return 1; } } while (0)
 
 /* ---------- valeurs des enumerations = contrat.proto v3 (verifie aussi par test/verifier_enums_securite.py) ---------- */
+static uint32_t duree_cycle_ms(void) { plan_compactage_t p = plan_compactage(50000UL); return plan_compactage_duree_ms(&p); }
+
 static int test_enums(void)
 {
     CHECK(SEC_ACK_OK == 1 && SEC_ACK_REFUSED_EMERGENCY == 2 && SEC_ACK_INVALID == 3 && SEC_ACK_BUSY == 4);
@@ -301,12 +309,17 @@ static int test_refus_commandes(void)
     CHECK(securite_evaluer(&s, &(sec_commande_t){ SEC_CMD_SET_MODE, 0 }, now) == SEC_ACK_INVALID);
     CHECK(securite_evaluer(&s, &(sec_commande_t){ SEC_CMD_SET_MODE, 4 }, now) == SEC_ACK_INVALID);
     CHECK(securite_evaluer(&s, &(sec_commande_t){ SEC_CMD_TEST_ACTUATOR, 1 }, now) == SEC_ACK_REFUSED_MODE);
-    CHECK(securite_evaluer(&s, &(sec_commande_t){ SEC_CMD_SET_OUTPUT, 1 }, now) == SEC_ACK_REFUSED_MODE);
+    CHECK(securite_evaluer(&s, &(sec_commande_t){ SEC_CMD_SET_OUTPUT, 1 }, now) == SEC_ACK_INVALID);   /* ventilateur : refuse dans tous les modes */
+    CHECK(securite_evaluer(&s, &(sec_commande_t){ SEC_CMD_SET_OUTPUT, 2 }, now) == SEC_ACK_OK);        /* barre LED : autorisee en NORMAL (decision CTO 25/11) */
+    CHECK(securite_evaluer(&s, &(sec_commande_t){ SEC_CMD_SET_CHARGE_PORT, 1 }, now) == SEC_ACK_OK);   /* un seul port logique (decision CTO 25/11) */
+    CHECK(securite_evaluer(&s, &(sec_commande_t){ SEC_CMD_SET_CHARGE_PORT, 2 }, now) == SEC_ACK_INVALID);
+    CHECK(securite_evaluer(&s, &(sec_commande_t){ SEC_CMD_SET_CHARGE_PORT, 0 }, now) == SEC_ACK_INVALID);
     CHECK(securite_evaluer(&s, &(sec_commande_t){ SEC_CMD_SET_MODE, SEC_MODE_VIDAGE }, now) == SEC_ACK_OK);
     CHECK(securite_mode(&s) == SEC_MODE_VIDAGE);
     CHECK(securite_evaluer(&s, &(sec_commande_t){ SEC_CMD_SORT_WASTE, 1 }, now) == SEC_ACK_REFUSED_MODE);
     CHECK(securite_evaluer(&s, &(sec_commande_t){ SEC_CMD_START_COMPACTION, 1 }, now) == SEC_ACK_REFUSED_MODE);
     CHECK(securite_evaluer(&s, &(sec_commande_t){ SEC_CMD_TEST_ACTUATOR, 1 }, now) == SEC_ACK_REFUSED_MODE);
+    CHECK(securite_evaluer(&s, &(sec_commande_t){ SEC_CMD_SET_OUTPUT, 2 }, now) == SEC_ACK_REFUSED_MODE);   /* barre LED : pas en VIDAGE (decision CTO 25/11) */
     CHECK(securite_evaluer(&s, &(sec_commande_t){ SEC_CMD_SET_MODE, SEC_MODE_MAINTENANCE }, now) == SEC_ACK_OK);
     CHECK(securite_evaluer(&s, &(sec_commande_t){ SEC_CMD_TEST_ACTUATOR, 0 }, now) == SEC_ACK_INVALID);
     CHECK(securite_evaluer(&s, &(sec_commande_t){ SEC_CMD_TEST_ACTUATOR, 5 }, now) == SEC_ACK_INVALID);
@@ -315,8 +328,9 @@ static int test_refus_commandes(void)
     CHECK(securite_evaluer(&s, &(sec_commande_t){ SEC_CMD_SET_OUTPUT, 1 }, now) == SEC_ACK_INVALID);   /* le ventilateur n'obeit qu'au StamPLC */
     CHECK(securite_evaluer(&s, &(sec_commande_t){ SEC_CMD_TEST_ACTUATOR, 3 }, now) == SEC_ACK_OK);       /* verin : la reference reste */
     CHECK(securite_est_reference(&s));
-    CHECK(securite_evaluer(&s, &(sec_commande_t){ SEC_CMD_TEST_ACTUATOR, 1 }, now) == SEC_ACK_OK);       /* chariot : reference perdue */
-    CHECK(!securite_est_reference(&s));
+    CHECK(securite_evaluer(&s, &(sec_commande_t){ SEC_CMD_TEST_ACTUATOR, 1 }, now) == SEC_ACK_OK);       /* chariot : securite_evaluer ne voit ni la valeur ni la duree : la reference reste */
+    CHECK(securite_est_reference(&s));                                                                   /* (26/11, T-A12) logique.c la retire seulement si l'essai est accepte */
+    securite_set_reference(&s, false);                                                                   /* ce que fait logique.c a l'acceptation d'un essai de chariot */
     CHECK(securite_evaluer(&s, &(sec_commande_t){ SEC_CMD_SET_MODE, SEC_MODE_NORMAL }, now) == SEC_ACK_REFUSED_NOT_HOMED);
     CHECK(securite_mode(&s) == SEC_MODE_MAINTENANCE);
     securite_set_reference(&s, true);
@@ -449,11 +463,12 @@ static int test_cm5_et_modes(uint32_t t0)
 }
 
 /* ---------- compactage : plafond de cycles et attente du budget des verins ---------- */
-static int cycle_verin(securite_t *s, int v, uint32_t *now)     /* un cycle complet : sortie puis rentree, 59,9 s par sens */
+static int cycle_verin(securite_t *s, int v, uint32_t *now)     /* un cycle de compactage du plan : sortie puis rentree, 100 ms de moins que le plan par sens */
 {
+    const plan_compactage_t p = securite_plan_compactage(s, v);
     for (int sens = 1; sens <= 2; sens++) {
         if (garde_verin_demander(securite_garde(s), v, (verin_sens_t)sens, false, *now) != GARDE_OK) return 1;
-        bonne_marche(s, now, 100, 599);
+        bonne_marche(s, now, 100, (int)((sens == 1 ? p.sortie_ms : p.retour_ms) / 100) - 1);
         garde_verin_demander(securite_garde(s), v, VERIN_ARRET, false, *now);
         bonne_marche(s, now, 100, 4);
     }
@@ -463,7 +478,7 @@ static int cycle_verin(securite_t *s, int v, uint32_t *now)     /* un cycle comp
 static int test_attente_budget(uint32_t t0)
 {
     garde_verin_t g; garde_verin_init(&g);
-    CHECK(garde_verin_attente_ms(&g, 0, SEC_COMPACTION_MARCHE_CYCLE_MS, t0) == 0);                 /* verin neuf */
+    CHECK(garde_verin_attente_ms(&g, 0, duree_cycle_ms(), t0) == 0);                 /* verin neuf */
     CHECK(garde_verin_attente_ms(&g, 2, 1000, t0) == GARDE_ATTENTE_JAMAIS);                        /* indice invalide */
     CHECK(garde_verin_attente_ms(&g, -1, 1000, t0) == GARDE_ATTENTE_JAMAIS);
     CHECK(garde_verin_attente_ms(&g, 0, SEC_VERIN_MARCHE_FENETRE_MS + 1, t0) == GARDE_ATTENTE_JAMAIS);   /* plus que le budget */
@@ -510,7 +525,7 @@ static int test_compactage_cycles(uint32_t t0)
     CHECK(s.cycles_seq[SEC_VERIN_NON_RECYCLABLE] == 1);
     /* le 2e cycle est accepte a la milliseconde ou le budget le permet, pas avant */
     uint32_t t_fin = now;
-    uint32_t w = garde_verin_attente_ms(&s.garde, SEC_VERIN_PLASTIQUE, SEC_COMPACTION_MARCHE_CYCLE_MS, t_fin);
+    uint32_t w = garde_verin_attente_ms(&s.garde, SEC_VERIN_PLASTIQUE, duree_cycle_ms(), t_fin);
     CHECK(w > 0 && w <= SEC_VERIN_FENETRE_MS);
     CHECK(securite_evaluer(&s, &plast, t_fin + w - 1) == SEC_ACK_BUSY);
     now = t_fin + w;
@@ -520,7 +535,7 @@ static int test_compactage_cycles(uint32_t t0)
     CHECK(cycle_verin(&s, SEC_VERIN_PLASTIQUE, &now) == 0);                                        /* il va jusqu'au bout, sans coupure du budget */
     /* plafond atteint : refus definitif (INVALID), meme une fois le budget revenu */
     bonne_marche(&s, &now, 100, 13000);                                                            /* 21 min 40 s */
-    CHECK(garde_verin_attente_ms(&s.garde, SEC_VERIN_PLASTIQUE, SEC_COMPACTION_MARCHE_CYCLE_MS, now) == 0);
+    CHECK(garde_verin_attente_ms(&s.garde, SEC_VERIN_PLASTIQUE, duree_cycle_ms(), now) == 0);
     CHECK(securite_evaluer(&s, &plast, now) == SEC_ACK_INVALID);
     CHECK(s.cycles_seq[SEC_VERIN_PLASTIQUE] == 2);
     /* fin de sequence du bac : le compteur repart, l'autre bac n'est pas touche */

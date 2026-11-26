@@ -12,10 +12,10 @@
 #define SEC_CM5_SILENCE_MS          5000UL      /* [SPEC] silence declare apres 5 s sans heartbeat */
 #endif
 #ifndef SEC_CM5_DEMARRAGE_MS
-#define SEC_CM5_DEMARRAGE_MS        90000UL     /* [SUPPOSE] delai de demarrage du CM5, a mesurer */
+#define SEC_CM5_DEMARRAGE_MS        120000UL    /* [PROPOSITION 23/11] delai de demarrage du CM5 : 120 s en attendant la mesure (la spec v0.6 dit 90 s, valeur supposee). Un CM5 plus lent que ce delai est reinitialise en boucle : 3 resets puis 30 min de pause (verifie en simulation). OUVERT : mesurer le demarrage reel, heartbeat de RecyOS compris. */
 #endif
 #ifndef SEC_CM5_DEMARRAGE_INITIAL_MS
-#define SEC_CM5_DEMARRAGE_INITIAL_MS 90000UL    /* [PROPOSITION] meme delai a la mise sous tension du StamPLC (le CM5 demarre aussi) */
+#define SEC_CM5_DEMARRAGE_INITIAL_MS 120000UL   /* [PROPOSITION] meme delai a la mise sous tension du StamPLC (le CM5 demarre aussi) ; OUVERT, voir ci-dessus */
 #endif
 #ifndef SEC_CM5_RESETS_MAX
 #define SEC_CM5_RESETS_MAX          3           /* [SPEC] 3 resets au plus ... */
@@ -60,8 +60,26 @@
 #ifndef SEC_COMPACTION_CYCLES_MAX
 #define SEC_COMPACTION_CYCLES_MAX   2U          /* [DECISION CTO 17/11, pilote] plafond StamPLC ; la spec CM5 fixe 3 au maximum */
 #endif
-#ifndef SEC_COMPACTION_MARCHE_CYCLE_MS
-#define SEC_COMPACTION_MARCHE_CYCLE_MS (2UL * SEC_VERIN_MARCHE_MAX_MS)  /* un cycle = sortie + rentree, a pleine course */
+/* Course de chaque verin (duree d'une sortie complete, d'un fin de course interne a l'autre, P7), A MESURER AU BANC au chronometre :
+ * verin alimente seul, de la position rentree a la position sortie. 0 = NON MESUREE : START_COMPACTION est refuse (SEC_ACK_INVALID).
+ * La duree reelle de marche du compactage s'en deduit (plan_compactage.h) : course + marge, ramenee au budget de 120 s si besoin. */
+#ifndef SEC_VERIN_COURSE_PLASTIQUE_MS
+#define SEC_VERIN_COURSE_PLASTIQUE_MS 0UL       /* [A MESURER] hypothese D6 : 60 s (300 mm), etiquette : 100 s ; ni l'une ni l'autre n'est retenue */
+#endif
+#ifndef SEC_VERIN_COURSE_NON_RECYCLABLE_MS
+#define SEC_VERIN_COURSE_NON_RECYCLABLE_MS 0UL  /* [A MESURER] idem */
+#endif
+#ifndef SEC_VERIN_COURSE_MAX_MS
+#define SEC_VERIN_COURSE_MAX_MS     300000UL    /* [PROPOSITION] une course mesuree au-dela de 5 min est refusee (erreur de saisie probable) */
+#endif
+#ifndef SEC_COMPACTION_MARGE_PCT
+#define SEC_COMPACTION_MARGE_PCT    5UL         /* [PROPOSITION] marge de marche au-dela de la course : les fins de course internes arretent le verin (P7), depasser est sans danger ; s'arreter trop tot ne l'est pas (course incomplete) */
+#endif
+#ifndef SEC_COMPACTION_MARGE_MIN_MS
+#define SEC_COMPACTION_MARGE_MIN_MS 2000UL      /* [PROPOSITION] marge minimale */
+#endif
+#ifndef SEC_COMPACTION_RESERVE_MS
+#define SEC_COMPACTION_RESERVE_MS   10000UL     /* [PROPOSITION] reserve gardee sur le budget de 120 s : le budget coupe le verin, un aller-retour qui l'epuise tout juste serait coupe avant la fin de la rentree */
 #endif
 #ifndef SEC_VERIN_PLASTIQUE
 #define SEC_VERIN_PLASTIQUE         0           /* [CHOIX INTERNE] indice du verin du bac Plastique (le pilote de relais utilise le meme) */
@@ -71,4 +89,12 @@
 #endif
 #ifndef SEC_VERIN_MARCHE_FENETRE_MS
 #define SEC_VERIN_MARCHE_FENETRE_MS 120000UL    /* [SPEC D6] ... 120 s de marche par verin (rapport cyclique 10 % de l'etiquette) */
+#endif
+
+/* ---- Barre LED (DO2) et ports de charge USB (DO3), decisions CTO du 25/11 ---- */
+#ifndef ECLAIRAGE_DUREE_MAX_MS
+#define ECLAIRAGE_DUREE_MAX_MS      300000UL    /* [PROPOSITION] la barre s'eteint seule apres 5 min sans nouvel ordre du CM5 (CM5 qui oublie d'eteindre) ; OUVERT : valeur a confirmer */
+#endif
+#ifndef CHARGE_DUREE_MAX_MS
+#define CHARGE_DUREE_MAX_MS         3600000UL   /* [PROPOSITION] plafond de securite de la charge USB : coupure au bout d'1 h sans nouvel ordre ; le CM5 decide de l'echeance reelle (points echanges) ; OUVERT */
 #endif

@@ -44,6 +44,34 @@ int main(void)
     tri_demarrer(&t, TRI_BAC_PLASTIQUE, false, now);
     s = tri_pas(&t, now + TRI_DELAI_DEPLACEMENT_MS + 1, false, false);
     assert(s.arreter && t.etat == TRI_DEFAUT);
+
+    /* C1 : sortie de TRI_DEFAUT ; la reference est perdue ; un fond laisse ouvert est referme avant tout nouveau tri */
+    tri_init(&t); tri_set_reference(&t, true); now = 0;
+    tri_demarrer(&t, TRI_BAC_PLASTIQUE, false, now);
+    now += 1000; tri_pas(&t, now, true, false);                       /* arrive : ouverture du fond */
+    assert(t.etat == TRI_OUVERTURE_FOND);
+    s = tri_pas(&t, now + 50, false, true);                           /* urgence fond ouvert */
+    assert(s.arreter && t.etat == TRI_DEFAUT && t.fond_a_fermer && !t.reference);
+    assert(tri_demarrer(&t, TRI_BAC_PLASTIQUE, false, now) == TRI_REFUSE_OCCUPE);
+    now += 5000; tri_reinitialiser(&t, now);                          /* HOME ou ABORT_CYCLE */
+    assert(t.etat == TRI_REPOS && !t.reference && t.fond_a_fermer);
+    tri_set_reference(&t, true);                                      /* HOME termine */
+    assert(tri_demarrer(&t, TRI_BAC_PLASTIQUE, false, now) == TRI_REFUSE_OCCUPE);   /* fond pas encore ferme */
+    s = tri_pas(&t, now + 10, false, true);                           /* urgence active : aucun ordre servo */
+    assert(!s.servo && t.fond_a_fermer);
+    s = tri_pas(&t, now + 10, false, false);
+    assert(s.servo && s.servo_deg == TRI_SERVO_ANGLE_FERME_DEG && t.fond_a_fermer);
+    tri_pas(&t, now + TRI_SERVO_DUREE_MOUVEMENT_MS, false, false);
+    assert(!t.fond_a_fermer);
+    assert(tri_demarrer(&t, TRI_BAC_PLASTIQUE, false, now + 700) == TRI_OK);
+
+    /* delai depasse pendant un deplacement : reference perdue, fond deja ferme : rien a refermer */
+    tri_init(&t); tri_set_reference(&t, true); now = 0;
+    tri_demarrer(&t, TRI_BAC_PAPIER, false, now);
+    tri_pas(&t, now + TRI_DELAI_DEPLACEMENT_MS + 1, false, false);
+    assert(t.etat == TRI_DEFAUT && !t.reference && !t.fond_a_fermer);
+    tri_reinitialiser(&t, now + 20000);
+    assert(t.etat == TRI_REPOS && tri_demarrer(&t, TRI_BAC_PAPIER, false, now + 20000) == TRI_REFUSE_NON_REFERENCE);
     puts("test_tri OK");
     return 0;
 }

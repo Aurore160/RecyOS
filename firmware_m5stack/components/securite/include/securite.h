@@ -4,6 +4,7 @@
 #include "config_securite.h"
 #include "liaison_cm5.h"
 #include "garde_verin.h"
+#include "plan_compactage.h"
 
 /* Module de securite du StamPLC : arret d'urgence, modes, regles de refus des commandes, surveillance du CM5,
  * garde-fous des verins. Aucun acces materiel : le temps et les entrees sont fournis par l'appelant, les ordres
@@ -76,6 +77,7 @@ typedef struct {
     bool hors_service;
     garde_verin_t garde;        /* marche des verins ; le pilote de relais passe par securite_garde() */
     uint8_t cycles_seq[2];      /* cycles de compactage acceptes dans la sequence en cours, par verin */
+    uint32_t course_ms[2];      /* course mesuree de chaque verin (0 = non mesuree : compactage refuse) */
 } securite_t;
 
 void securite_instance_init(securite_t *s, uint32_t now_ms);
@@ -91,6 +93,11 @@ uint32_t securite_cm5_reset_count(const securite_t *s);
 garde_verin_t *securite_garde(securite_t *s);
 /* Fin de la sequence de compactage d'un bac (1 Plastique, 3 Non recyclable) : remet son compteur de cycles a zero. */
 void securite_fin_sequence_compactage(securite_t *s, int bac);
+/* Course mesuree d'un verin (SEC_VERIN_PLASTIQUE / SEC_VERIN_NON_RECYCLABLE). Faux (rien change) si l'indice ou la valeur est invalide
+ * (0 ou > SEC_VERIN_COURSE_MAX_MS) ou si un cycle est en cours. */
+bool securite_set_course(securite_t *s, int verin, uint32_t course_ms);
+/* Plan de marche du compactage de ce verin ; .valide = false tant que la course n'est pas mesuree. */
+plan_compactage_t securite_plan_compactage(const securite_t *s, int verin);
 
 /* Instance unique de l'application (main.c). */
 void securite_init(void);

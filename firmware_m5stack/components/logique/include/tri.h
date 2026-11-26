@@ -20,7 +20,7 @@ typedef enum {
     TRI_CHUTE,
     TRI_FERMETURE_FOND,
     TRI_RETOUR,
-    TRI_DEFAUT                  /* urgence ou delai depasse : le CM5 doit relancer */
+    TRI_DEFAUT                  /* urgence ou delai depasse : sortie par tri_reinitialiser (HOME ou ABORT_CYCLE) */
 } tri_etat_t;
 
 typedef enum { TRI_OK = 0, TRI_REFUSE_BAC, TRI_REFUSE_OCCUPE, TRI_REFUSE_NON_REFERENCE, TRI_REFUSE_URGENCE } tri_resultat_t;
@@ -30,6 +30,7 @@ typedef struct {
     tri_bac_t bac;
     bool reference;             /* homing fait */
     uint32_t t_debut_ms;        /* debut de l'etape en cours */
+    bool fond_a_fermer;         /* defaut pendant que le fond de la trappe etait ouvert ou en mouvement : a refermer */
 } tri_t;
 
 typedef struct {
@@ -46,3 +47,8 @@ int32_t tri_position_bac_mm(tri_bac_t bac);   /* -1 si invalide */
 tri_resultat_t tri_demarrer(tri_t *t, tri_bac_t bac, bool urgence, uint32_t now_ms);
 /* A appeler a chaque cycle. deplacement_termine : le chariot est arrive a la derniere cible. */
 tri_sortie_t tri_pas(tri_t *t, uint32_t now_ms, bool deplacement_termine, bool urgence);
+/* Sortie de TRI_DEFAUT (point C1 du 23/11) : a appeler a la reception de CMD_HOME et de CMD_ABORT_CYCLE.
+ * Remet l'etat au repos, la reference a FAUX (la position du chariot n'est plus sure : HOME obligatoire avant
+ * le prochain tri) et conserve l'ordre de refermer le fond si le defaut l'a laisse ouvert. tri_pas renvoie alors
+ * l'ordre servo "ferme" jusqu'a la fin du mouvement ; tri_demarrer refuse (OCCUPE) pendant ce temps. */
+void tri_reinitialiser(tri_t *t, uint32_t now_ms);
