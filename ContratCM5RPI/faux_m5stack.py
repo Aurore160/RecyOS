@@ -165,21 +165,23 @@ class EtatSimule:
             self.cycle_en_cours = False
             return ack.ACK_OK
         if t == ack.CMD_SET_CHARGE_PORT:
-            return ack.ACK_OK
+            # decision CTO 25/11 : un seul relais (DO3) pour les deux convertisseurs : un seul port logique, numero 1
+            return ack.ACK_OK if c.set_charge_port.port_id == 1 else ack.ACK_INVALID
+        if t == ack.CMD_SET_OUTPUT:
+            # decision CTO 25/11 : la barre LED (DO2) en NORMAL et MAINTENANCE, pas en VIDAGE ; ventilateur (DO1) refuse partout
+            if c.set_output.output != ack.OUTPUT_LIGHT:
+                return ack.ACK_INVALID
+            return ack.ACK_REFUSED_MODE if self.mode == ack.MODE_VIDAGE else ack.ACK_OK
         if t == ack.CMD_HOME:
             if self.cycle_en_cours:
                 return ack.ACK_BUSY
             self.homed = True
             return ack.ACK_OK
-        if t in (ack.CMD_SET_OUTPUT, ack.CMD_TEST_ACTUATOR):
+        if t == ack.CMD_TEST_ACTUATOR:
             if self.mode != ack.MODE_MAINTENANCE:
                 return ack.ACK_REFUSED_MODE
-            if t == ack.CMD_TEST_ACTUATOR and c.test_actuator.actuator == ack.ACTUATOR_UNSPECIFIED:
+            if not _essai_valide(c.test_actuator):
                 return ack.ACK_INVALID
-            if t == ack.CMD_SET_OUTPUT and c.set_output.output == ack.OUTPUT_UNSPECIFIED:
-                return ack.ACK_INVALID
-            if t == ack.CMD_SET_OUTPUT and c.set_output.output == ack.OUTPUT_FAN:
-                return ack.ACK_INVALID  # le ventilateur (DO1) n'obéit qu'au StamPLC
             return ack.ACK_OK
         # SORT_WASTE et START_COMPACTION : mode normal, référencé, libre
         if t == ack.CMD_SORT_WASTE and c.sort_waste.bac == ack.BAC_UNSPECIFIED:
@@ -198,6 +200,25 @@ class EtatSimule:
                 return ack.ACK_INVALID  # plafond de cycles atteint (proposition : le contrat ne fixe pas le code)
             self.cycles_seq[c.start_compaction.bac] += 1
         return ack.ACK_OK
+
+
+def _essai_valide(t: "contrat_pb2.TestActuator") -> bool:
+    """Parametres de TEST_ACTUATOR acceptes (miroir de components/logique/essai.c, decisions du CTO des 25/11 et 26/11) :
+    chariot : deplacement non nul, |valeur| <= 100 mm, duree >= d/25 mm/s + 125 ms de rampe + 100 ms de marge (et <= 5000 ms) ;
+    servo : 0 a 90 degres (refuse au-dela, pas borne), duree 1 a 5000 ms ;
+    verins : -1, 0 ou 1 ; duree 1 a 5000 ms pour -1 et 1, ignoree pour 0 (arret).
+    Le vrai StamPLC repond en plus ACK_INVALID aux verins tant que leurs relais ne sont pas pilotes ; ce simulateur les accepte."""
+    a, v, d = t.actuator, t.value, t.duration_ms
+    duree_ok = 1 <= d <= 5000
+    if a == contrat_pb2.ACTUATOR_CARRIAGE:
+        if v == 0 or abs(v) > 100 or not duree_ok:
+            return False
+        return d >= -(-abs(v) * 1000 // 25) + 125 + 100
+    if a == contrat_pb2.ACTUATOR_TRAPDOOR_SERVO:
+        return 0 <= v <= 90 and duree_ok
+    if a in (contrat_pb2.ACTUATOR_CYLINDER_PLASTIQUE, contrat_pb2.ACTUATOR_CYLINDER_NON_RECYCLABLE):
+        return v == 0 or (v in (-1, 1) and duree_ok)
+    return False
 
 
 _ETAT = EtatSimule()

@@ -16,7 +16,7 @@ PYTHONPATH=.:ContratCM5RPI python3 -m unittest test_regles_v3
 
 | Fichier | Rôle | Source de la règle |
 |---|---|---|
-| `liaison_cm5.c` | Silence du CM5 déclaré à 5 s ; reset par impulsion (niveau de la broche G41) ; 3 resets au plus en 10 min, puis pause de 30 min ; règle des 5 s suspendue 90 s après chaque reset ; reprise (alerte DEGRADED_MODE) au retour du heartbeat | Spéc CM5 v0.6 §5 et §10 ; décisions P1, P4 |
+| `liaison_cm5.c` | Silence du CM5 déclaré à 5 s ; reset par impulsion (niveau de la broche G41) ; 3 resets au plus en 10 min, puis pause de 30 min ; règle des 5 s suspendue après chaque reset (90 s le 17/11, 120 s depuis le 23/11) ; reprise (alerte DEGRADED_MODE) au retour du heartbeat | Spéc CM5 v0.6 §5 et §10 ; décisions P1, P4 |
 | `garde_verin.c` | Un seul vérin en mouvement ; délai avant une marche pleine course (`garde_verin_attente_ms`) ; jamais d'inversion en charge (arrêt, 300 ms, inversion) ; marche continue limitée ; 120 s de marche par vérin et par fenêtre glissante de 20 min | Option B v0.14 chap. 4 ; décisions D6, D2 |
 | `securite.c` | Verrou d'arrêt d'urgence (DI1 + commande, effacement = DI1 réarmé ET `CLEAR_EMERGENCY`), HOME obligatoire après tout arrêt, modes NORMAL / VIDAGE / MAINTENANCE avec fin automatique (30 min, 15 min d'inactivité), refus des commandes dans le même ordre que `faux_m5stack.py` | Décisions P2, P3 ; spéc CM5 v0.6 §8 et §9 ; simulateur de référence |
 
@@ -34,7 +34,7 @@ Interface : le temps (ms, 32 bits, débordement géré) et les entrées sont fou
 
 ## 3. Valeurs supposées (à mesurer)
 
-Délai de démarrage du CM5 90 s ; durée de l'impulsion de reset 500 ms (essai 1 de l'Option B : niveau et durée qui font redémarrer le CM5) ; vidage 30 min ; maintenance 15 min ; course des vérins 300 mm = 60 s par sens (hypothèse D6). Toutes dans `config_securite.h`, chaque valeur étiquetée `[SPEC]`, `[SUPPOSE]` ou `[PROPOSITION]`.
+Délai de démarrage du CM5 90 s (valeur du 17/11, remplacée par 120 s [PROPOSITION] le 23/11, voir §6) ; durée de l'impulsion de reset 500 ms (essai 1 de l'Option B : niveau et durée qui font redémarrer le CM5) ; vidage 30 min ; maintenance 15 min ; course des vérins 300 mm = 60 s par sens (hypothèse D6). Toutes dans `config_securite.h`, chaque valeur étiquetée `[SPEC]`, `[SUPPOSE]` ou `[PROPOSITION]`.
 
 ## 4. Décisions du CTO et points tranchés (17/11, après la première version de ce document)
 
@@ -70,3 +70,21 @@ Fin de séquence de compactage (PROPOSITION, **à valider avec la CEO**) : ni la
 - Génération du heartbeat du StamPLC avec `securite_cm5_reset_count()` et le mode.
 - `tri.c` reçoit toujours `urgence` en paramètre : à alimenter avec `urgence_active` / `actionneurs_interdits`.
 - Jamais compilé avec ESP-IDF (comme les autres composants) ; seulement `gcc` sur PC.
+
+## 6. Mise en conformité du 23/11 (analyse des délais et de la conception ; code + tests PC, rien compilé avec ESP-IDF)
+
+Décision du CTO : coder les recommandations, laisser les valeurs en **points ouverts** à fixer ensuite.
+
+| Point | Constat (vérifié) | Correction dans le code | Reste ouvert |
+|---|---|---|---|
+| P-A délai de démarrage du CM5 | Un CM5 plus lent que le délai est réinitialisé en boucle : 3 resets puis 30 min de pause (simulation du vrai `liaison_cm5.c` avec un CM5 à 100 s) | `SEC_CM5_DEMARRAGE_MS` et `_INITIAL_MS` : 90 s → **120 s** [PROPOSITION] ; avec 100 s de démarrage plus aucun reset | Mesurer le démarrage réel (heartbeat de RecyOS compris) ; la spec CM5 v0.6 dit 90 s (v0.7) |
+| P-B mesure de niveau | Pire mesure JSN 50 ms (et non 30 ms) ; pire cas 3 bacs 450 ms > « moins de 300 ms » ; sans pause entre mesures | Un bac par période (`niveau_bac_suivant`), `ops->pause_ms` (60 ms [SUPPOSE]) entre mesures, `_Static_assert` : pire cycle d'un bac 270 ms ≤ 500 ms ; `capteur_niveau.h` corrigé (50 ms) | Pause de 60 ms non vérifiée (fiche JSN absente) ; lissage 7,5 s au lieu de 2,5 s (spec CM5 v0.7) ; broches JSN toujours à -1 |
+| C1 tri bloqué après défaut | `TRI_DEFAUT` sans sortie ; référence conservée ; fond jamais refermé | `tri_reinitialiser(t, now)` (à appeler sur HOME et ABORT_CYCLE) ; un défaut efface la référence ; `fond_a_fermer` : le fond est refermé avant tout nouveau tri | Câblage à `logique.c` (non écrit) ; HOME sans vitesse ni délai dans la config |
+| C2 PCF8574 partagé | Présence (P0, 100 ms) et relais (P4-P7) sur la même puce, octet complet à chaque écriture | `drivers/pcf8574_miroir.[ch]` : unique propriétaire, un miroir, un verrou ; la présence passe par lui (`capteur_presence.c`) ; test `test_pcf8574.c` | Pilote I2C et mutex réels (non écrits) ; table de vérité des relais |
+| Périodes | Valeurs dispersées | `securite/include/config_periodes.h` + `test/test_periodes.c` (cohérences vérifiées à la compilation) | `BATTERY_LOW_SEUIL_V` : non décidé |
+
+Points **non traités**, laissés ouverts : C3 (alertes d'obstacle et de surintensité sans source depuis la décision INA226), C4 (dépôt pendant un compactage : règle à décider avec la CEO), course des vérins 60 s contre 100 s (étiquette), servo G2 contre « G2 libre » dans `config_nema.h`, emplacement des capteurs de niveau pendant un tri.
+
+**Correction du pilote JSN (23/11, après la photo de la carte SR04M-2)** : le pilote supposait un TRIG et un ECHO sur des GPIO. D'après la planche logique v0.13 et le câblage v0.32 (vérifié), les TRIG sont sur P1 à P3 du PCF8574T et les ÉCHO passent par 3 diodes 1N4148 vers un nœud commun, un pont 1 kΩ / 2 kΩ, puis G40. Le pilote écrit maintenant les TRIG par `pcf8574_ecrire_bits` (même miroir et même verrou que les relais) et lit un écho commun. Le repos du PCF8574 devient 0xF1 (relais à 1, TRIG à 0, P0 à 1) : 0xFF aurait tenu les TRIG à 1. Photo de la carte : repères 5V, RX, TX, GND (+ RST et SWIM, plots de programmation) ; RX = TRIG et TX = ÉCHO **en mode impulsion** : le mode dépend d'une résistance de la carte, non lisible sur la photo (non vérifié). Largeur du TRIG par I2C : deux écritures, plus longue que 12 µs (maximum accepté non vérifié).
+
+**Point ouvert découvert le 23/11 (niveau)** : Portée du capteur de niveau : la fiche du SR04M-2 donne 600 mm au maximum (relevé dans l'analyse du 15/11 ; fiche non relue le 23/11) et la zone aveugle est de 20 cm, alors que la configuration du firmware (config_niveau.h, provisoire) place le bac vide à 900 mm. Un bac vide ne serait pas lu « vide » mais invalide (pas d'écho) : le CM5 ne pourrait pas détecter un vidage (niveau ≤ 5 %). À décider (distance de montage ou capteur plus long) ; les distances de `config_niveau.h` restent provisoires.

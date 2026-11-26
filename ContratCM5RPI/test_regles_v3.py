@@ -35,10 +35,37 @@ class RegleV3(unittest.TestCase):
         self.assertEqual(r, c.ACK_INVALID)
 
     def test_test_actuator_reserve_maintenance(self):
-        m = cmd(c.CMD_TEST_ACTUATOR, test_actuator=c.TestActuator(actuator=c.ACTUATOR_CARRIAGE, value=10))
+        m = cmd(c.CMD_TEST_ACTUATOR, test_actuator=c.TestActuator(actuator=c.ACTUATOR_CARRIAGE, value=10, duration_ms=1000))
         self.assertEqual(self.e.appliquer(m), c.ACK_REFUSED_MODE)
         self.e.appliquer(cmd(c.CMD_SET_MODE, set_mode=c.SetMode(mode=c.MODE_MAINTENANCE)))
         self.assertEqual(self.e.appliquer(m), c.ACK_OK)
+
+    def test_test_actuator_parametres(self):
+        # decisions du CTO des 25/11 et 26/11 (miroir de essai.c)
+        self.e.appliquer(cmd(c.CMD_SET_MODE, set_mode=c.SetMode(mode=c.MODE_MAINTENANCE)))
+
+        def essai(actuator, value, duration_ms):
+            return self.e.appliquer(cmd(c.CMD_TEST_ACTUATOR, test_actuator=c.TestActuator(actuator=actuator, value=value, duration_ms=duration_ms)))
+        # chariot : 100 mm a 25 mm/s = 4 000 ms + 125 ms de rampe + 100 ms de marge
+        self.assertEqual(essai(c.ACTUATOR_CARRIAGE, 100, 4225), c.ACK_OK)
+        self.assertEqual(essai(c.ACTUATOR_CARRIAGE, 100, 4224), c.ACK_INVALID)
+        self.assertEqual(essai(c.ACTUATOR_CARRIAGE, 100, 2000), c.ACK_INVALID)
+        self.assertEqual(essai(c.ACTUATOR_CARRIAGE, 0, 1000), c.ACK_INVALID)
+        self.assertEqual(essai(c.ACTUATOR_CARRIAGE, -101, 5000), c.ACK_INVALID)
+        self.assertEqual(essai(c.ACTUATOR_CARRIAGE, -10, 625), c.ACK_OK)
+        self.assertEqual(essai(c.ACTUATOR_CARRIAGE, 10, 0), c.ACK_INVALID)
+        # servo : 0 a 90, refuse au-dela (pas borne)
+        self.assertEqual(essai(c.ACTUATOR_TRAPDOOR_SERVO, 90, 1000), c.ACK_OK)
+        self.assertEqual(essai(c.ACTUATOR_TRAPDOOR_SERVO, 91, 1000), c.ACK_INVALID)
+        self.assertEqual(essai(c.ACTUATOR_TRAPDOOR_SERVO, 180, 1000), c.ACK_INVALID)
+        self.assertEqual(essai(c.ACTUATOR_TRAPDOOR_SERVO, 45, 5001), c.ACK_INVALID)
+        # verins : -1, 0, 1 ; la duree est ignoree pour l'arret
+        self.assertEqual(essai(c.ACTUATOR_CYLINDER_PLASTIQUE, 1, 2000), c.ACK_OK)
+        self.assertEqual(essai(c.ACTUATOR_CYLINDER_NON_RECYCLABLE, -1, 5000), c.ACK_OK)
+        self.assertEqual(essai(c.ACTUATOR_CYLINDER_PLASTIQUE, 0, 0), c.ACK_OK)
+        self.assertEqual(essai(c.ACTUATOR_CYLINDER_PLASTIQUE, 2, 1000), c.ACK_INVALID)
+        self.assertEqual(essai(c.ACTUATOR_CYLINDER_PLASTIQUE, 1, 0), c.ACK_INVALID)
+        self.assertEqual(essai(c.ACTUATOR_UNSPECIFIED, 1, 1000), c.ACK_INVALID)
 
     def test_ventilateur_nobeit_quau_stamplc(self):
         # decision 17/11 : DO1 (ventilateur) refuse meme en maintenance ; DO2 (eclairage) accepte
@@ -47,6 +74,22 @@ class RegleV3(unittest.TestCase):
         self.assertEqual(self.e.appliquer(fan), c.ACK_INVALID)
         lum = cmd(c.CMD_SET_OUTPUT, set_output=c.SetOutput(output=c.OUTPUT_LIGHT, enabled=True))
         self.assertEqual(self.e.appliquer(lum), c.ACK_OK)
+
+    def test_barre_led_normal_et_maintenance_pas_vidage(self):
+        # decision CTO 25/11
+        lum = cmd(c.CMD_SET_OUTPUT, set_output=c.SetOutput(output=c.OUTPUT_LIGHT, enabled=True))
+        self.assertEqual(self.e.appliquer(lum), c.ACK_OK)  # mode normal
+        fan = cmd(c.CMD_SET_OUTPUT, set_output=c.SetOutput(output=c.OUTPUT_FAN, enabled=True))
+        self.assertEqual(self.e.appliquer(fan), c.ACK_INVALID)
+        self.e.appliquer(cmd(c.CMD_SET_MODE, set_mode=c.SetMode(mode=c.MODE_VIDAGE)))
+        self.assertEqual(self.e.appliquer(lum), c.ACK_REFUSED_MODE)
+
+    def test_charge_un_seul_port_logique(self):
+        # decision CTO 25/11 : un seul relais (DO3) pour les deux convertisseurs
+        p1 = cmd(c.CMD_SET_CHARGE_PORT, set_charge_port=c.SetChargePort(port_id=1, enabled=True))
+        p2 = cmd(c.CMD_SET_CHARGE_PORT, set_charge_port=c.SetChargePort(port_id=2, enabled=True))
+        self.assertEqual(self.e.appliquer(p1), c.ACK_OK)
+        self.assertEqual(self.e.appliquer(p2), c.ACK_INVALID)
 
     def test_tri_refuse_hors_mode_normal(self):
         self.e.appliquer(cmd(c.CMD_HOME, home=c.Home()))

@@ -93,3 +93,9 @@ Légende : **Proposé** = recommandation appliquée ou prête, à valider par le
 - Conséquence de la fiche du vérin (10 %) : 2e cycle du même bac accepté environ 20 min après le 1er (course de 300 mm). Détails, propositions (fin de séquence, codes de refus) et points restants : `docs/Securite_StamPLC_2026-11-17.md`.
 - À reporter dans la spec CM5 v0.7 : ligne 14 du §1 et règle 6.
 - Ventilateur (DO1) : commandé par le StamPLC seul d'après le BME680 ; `SET_OUTPUT` / `OUTPUT_FAN` refusé (`ACK_INVALID`). Température et humidité remontées au CM5 pour la supervision seulement : le CM5 ne met jamais la borne hors service pour cause de température. BME680 muet : le ventilateur reste à l'arrêt (décision du CTO). Seuils de marche et d'arrêt : à définir. À reporter dans la spec CM5 v0.7.
+
+## Note du 23/11/2026 (analyse des délais ; décision du CTO : coder les recommandations, valeurs laissées ouvertes)
+- Capteur de niveau réel : JSN-SR04M-2 (repères RX = TRIG, TX = ÉCHO), et non le SR04T cité plus haut ; TRIG sur P1 à P3 du PCF8574T, écho commun sur G40 (le « repli du déclencheur sur une broche GPIO.EXT » reste abandonné). Portée de 600 mm d'après la fiche : calibration à revoir (OUVERT).
+- Délai de démarrage du CM5 : 120 s proposés à la place de 90 s (un CM5 plus lent était réinitialisé en boucle) ; à mesurer.
+- Niveau : un bac par période de 500 ms, à tour de rôle (proposition) ; PCF8574 : un seul propriétaire, repos 0xF1 ; tri : sortie de TRI_DEFAUT par HOME ou ABORT_CYCLE.
+- Détail : `docs/Securite_StamPLC_2026-11-17.md` §6 et FonctionnementGlobal v0.7, section 13 bis.
