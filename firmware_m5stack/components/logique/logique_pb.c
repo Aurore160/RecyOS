@@ -58,6 +58,7 @@ int logique_pb_alertes(uint32_t evt, logique_pb_alerte_t out[LOGIQUE_PB_ALERTES_
     if (evt & SEC_EVT_URGENCE_DECLENCHEE) out[n++] = (logique_pb_alerte_t){ recystation_comm_AlertSeverity_CRITICAL, recystation_comm_AlertCode_ALERT_EMERGENCY_TRIGGERED, "arret d'urgence" };
     if (evt & SEC_EVT_URGENCE_EFFACEE)    out[n++] = (logique_pb_alerte_t){ recystation_comm_AlertSeverity_INFO, recystation_comm_AlertCode_ALERT_EMERGENCY_CLEARED, "urgence effacee" };
     if (evt & LOGIQUE_EVT_CHARIOT_DELAI)  out[n++] = (logique_pb_alerte_t){ recystation_comm_AlertSeverity_CRITICAL, recystation_comm_AlertCode_ALERT_MOTOR_FAULT, "chariot : delai de deplacement depasse" };   /* [PROPOSITION] gravite */
+    if (evt & LOGIQUE_EVT_BATTERIE_BASSE) out[n++] = (logique_pb_alerte_t){ recystation_comm_AlertSeverity_WARNING, recystation_comm_AlertCode_ALERT_BATTERY_LOW, "tension du bus sous le seuil" };   /* [PROPOSITION] gravite */
     if (evt & SEC_EVT_CM5_PAUSE)          out[n++] = (logique_pb_alerte_t){ recystation_comm_AlertSeverity_CRITICAL, recystation_comm_AlertCode_ALERT_DEGRADED_MODE, "resets CM5 epuises, pause 30 min" };
     if (evt & SEC_EVT_CM5_REPRISE)        out[n++] = (logique_pb_alerte_t){ recystation_comm_AlertSeverity_WARNING, recystation_comm_AlertCode_ALERT_DEGRADED_MODE, "reprise apres silence du CM5" };
     /* SEC_EVT_CM5_SILENCE et SEC_EVT_CM5_RESET : le CM5 est muet ou en train d'etre reinitialise, il ne peut pas recevoir : pas d'alerte (la reprise le dira). */

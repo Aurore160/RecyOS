@@ -18,6 +18,7 @@
 #include "chariot_esp.h"
 #include "servo_esp.h"
 #include "tache_mesures.h"
+#include "config_mpu6050.h"
 #include "i2c_bus_esp.h"
 #include "rtc_esp.h"
 #include "tache_logique.h"
@@ -69,6 +70,9 @@ static void afficher_energie(const mesures_t *m)
     if (recente && m->energie.tension_valide) printf("batterie (INA226) : %.2f V", (double)m->energie.tension_v); else printf("batterie (INA226) : invalide");
     if (recente && m->energie.courant_valide) printf(", courant %.3f A\n", (double)m->energie.courant_a); else printf(", courant invalide (shunt non renseigne ou lecture impossible)\n");
     if (lm75b_recente(&m->carte, (uint32_t)(esp_timer_get_time() / 1000)) && m->carte.valide) printf("carte (LM75B) : %.1f C\n", (double)m->carte.temperature_c); else printf("carte (LM75B) : invalide\n");
+    { const uint32_t n = (uint32_t)(esp_timer_get_time() / 1000); float t, h;
+      if (mesures_air_temperature(m, n, &t) && mesures_air_humidite(m, n, &h)) printf("zone technique (BME680) : %.1f C, %.0f %% d'humidite\n", (double)t, (double)h); else printf("zone technique (BME680) : capteur absent ou illisible\n");
+      if (mpu6050_recente(&m->incl, n) && m->incl.valide) printf("inclinaison (MPU6050) : %.1f deg\n", (double)m->incl.inclinaison_deg); else printf("inclinaison (MPU6050) : %s\n", MPU6050_ACTIF ? "capteur absent ou illisible" : "ecarte (MPU6050_ACTIF = 0)"); }
 }
 
 static void afficher_etat(void)

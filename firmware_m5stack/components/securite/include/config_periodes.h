@@ -9,4 +9,8 @@
 #define ACK_RENVOIS_MAX             2UL      /* [SPEC] 2 renvois au plus */
 #define CM5_GARDE_TRI_MS            35000UL  /* [SUPPOSE] delai de garde du CM5 pour un tri (spec CM5 v0.6 section 10) : copie pour le test */
 #define OTA_VALIDATION_APRES_MS     10000UL  /* [PROPOSITION] une mise a jour est declaree bonne apres 10 s de boucle logique sans plantage ; le CM5 n'est PAS exige (il peut etre absent) */
-#define BATTERY_LOW_SEUIL_V         0        /* OUVERT : seuil non decide (alerte BATTERY_LOW du contrat sans source) */
+#ifndef BATTERY_LOW_SEUIL_V
+#define BATTERY_LOW_SEUIL_V         0.0f     /* [OUVERT : A DECIDER PAR LE CTO selon la batterie] tension du bus en dessous de laquelle BATTERY_LOW est levee ; 0 = fonction desactivee (jamais d'alerte) */
+#endif
+#define BATTERY_LOW_HYSTERESE_V     0.5f     /* [PROPOSITION] retour a la normale a partir de seuil + 0,5 V */
+#define BATTERY_LOW_DELAI_MS        30000UL  /* [PROPOSITION] tension sous le seuil 30 s sans interruption : evite l'alerte sur un creux de charge */

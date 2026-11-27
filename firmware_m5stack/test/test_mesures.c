@@ -2,6 +2,7 @@
 #include "mesures.h"
 #include "config_ina226.h"
 #include "config_lm75b.h"
+#include "config_bme680.h"
 static int fails, checks;
 #define CHECK(c) do { checks++; if (!(c)) { fails++; printf("ECHEC ligne %d : %s\n", __LINE__, #c); } } while (0)
 
@@ -145,6 +146,28 @@ int main(void)
     CHECK(!(r.fault_flags & RAPPORT_DEFAUT_CARTE) && (r.fault_flags & RAPPORT_DEFAUT_ENERGIE));   /* l'energie n'a pas ete relue : defaut ; la carte revient */
     rapport_init(&r); r.fault_flags = RAPPORT_DEFAUT_I2C; mesures_remplir(&d, &r, 30000);
     CHECK((r.fault_flags & RAPPORT_DEFAUT_I2C) && (r.fault_flags & RAPPORT_DEFAUT_ENERGIE));      /* les bits deja leves sont conserves */
+
+    /* 12. BME680 et MPU6050 : capteurs optionnels. Absents : bits de valid_mask a 0 et AUCUN bit de defaut ; presents et recents : valeurs dans le rapport ; perimes : invalides */
+    {
+        mesures_t a; mesures_init(&a); rapport_init(&r);
+        mesures_remplir(&a, &r, 50000);
+        CHECK(!r.temperature_valide && !r.humidite_valide && !r.inclinaison_valide && r.temperature_c == 0.0f && r.humidite_pct == 0.0f && r.inclinaison_deg == 0.0f);
+        CHECK(!(r.fault_flags & ~(RAPPORT_DEFAUT_ENERGIE | RAPPORT_DEFAUT_CARTE)));                  /* l'absence du BME680 / MPU6050 n'est pas un defaut */
+        a.air = (bme680_mesure_t){ .valide = true, .temperature_c = 27.5f, .humidite_pct = 60.0f, .t_ms = 50000, .fait = true };
+        a.incl = (mpu6050_mesure_t){ .valide = true, .inclinaison_deg = 12.0f, .t_ms = 50000, .fait = true };
+        rapport_init(&r); mesures_remplir(&a, &r, 50500);
+        CHECK(r.temperature_valide && r.temperature_c == 27.5f && r.humidite_valide && r.humidite_pct == 60.0f && r.inclinaison_valide && r.inclinaison_deg == 12.0f);
+        float t = 0, h = 0;
+        CHECK(mesures_air_temperature(&a, 50500, &t) && t == 27.5f && mesures_air_humidite(&a, 50500, &h) && h == 60.0f);
+        CHECK(!mesures_air_temperature(&a, 50000 + BME680_PEREMPTION_MS + 1, &t));
+        rapport_init(&r); mesures_remplir(&a, &r, 50000 + BME680_PEREMPTION_MS + 1);
+        CHECK(!r.temperature_valide && !r.humidite_valide && !r.inclinaison_valide);                  /* perimees (l'inclinaison l'est plus tot encore) */
+        mesures_t pub; mesures_init(&pub); mesures_publier_air(&pub, &a); mesures_publier_incl(&pub, &a);
+        CHECK(pub.air.valide && pub.incl.valide && !pub.carte.valide);
+        mesures_air_invalider(&a); mesures_incl_invalider(&a);
+        rapport_init(&r); mesures_remplir(&a, &r, 50500);
+        CHECK(!r.temperature_valide && !r.inclinaison_valide && !mesures_air_temperature(&a, 50500, &t));
+    }
 
     printf("test_mesures : %d verifications, %d echec(s)\n", checks, fails);
     return fails ? 1 : 0;

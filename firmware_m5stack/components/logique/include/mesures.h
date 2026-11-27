@@ -7,6 +7,8 @@
 #include "logique.h"
 #include "ina226.h"
 #include "lm75b.h"
+#include "bme680.h"
+#include "mpu6050.h"
 
 /* Dernieres mesures de presence et de niveau, pour le SensorReport. Module sans materiel : testable sur PC (test/test_mesures.c).
  * Deux producteurs (deux taches, voir main/tache_mesures.c), un consommateur (la tache logique) : le verrou est pose par l'appelant.
@@ -24,7 +26,9 @@ typedef struct {
     uint32_t niveau_ms[RAPPORT_NB_BACS];
     bool niveau_fait[RAPPORT_NB_BACS];  /* au moins une mesure faite (valide ou non) */
     int curseur;
-    lm75b_mesure_t carte;               /* LM75B : temperature de la carte (pas dans le SensorReport : temperature_c = air du bac, BME680) */
+    lm75b_mesure_t carte;               /* LM75B : temperature de la carte (pas dans le SensorReport : temperature_c = zone technique, BME680) */
+    bme680_mesure_t air;                /* BME680 : temperature et humidite de la zone technique (absent tant qu'il ne repond pas : mesure invalide, pas un defaut) */
+    mpu6050_mesure_t incl;              /* MPU6050 : inclinaison du bac (idem) */
     ina226_mesure_t energie;            /* INA226 : tension du bus et courant (invalides tant que rien n'est lu ou si la lecture est trop ancienne) */
 } mesures_t;
 
@@ -44,6 +48,14 @@ void mesures_publier_energie(mesures_t *dst, const mesures_t *src);
 void mesures_carte_pas(mesures_t *m, const lm75b_ops_t *ops, uint32_t now_ms);
 void mesures_carte_invalider(mesures_t *m);
 void mesures_publier_carte(mesures_t *dst, const mesures_t *src);
+/* BME680 et MPU6050 : le pas lit/lance la mesure (pilote deja initialise par la tache) ; invalider = capteur absent, muet ou bus en defaut. */
+void mesures_air_invalider(mesures_t *m);
+void mesures_publier_air(mesures_t *dst, const mesures_t *src);
+void mesures_incl_invalider(mesures_t *m);
+void mesures_publier_incl(mesures_t *dst, const mesures_t *src);
+/* Temperature de la zone technique si le BME680 donne une valeur recente (pour la correction du JSN et le ventilateur). */
+bool mesures_air_temperature(const mesures_t *m, uint32_t now_ms, float *temp_c);
+bool mesures_air_humidite(const mesures_t *m, uint32_t now_ms, float *hum_pct);
 /* Ecrit presence, niveaux, tension et courant dans le rapport (les autres champs ne sont pas touches). */
 void mesures_remplir(const mesures_t *m, rapport_mesures_t *r, uint32_t now_ms);
 /* Copie vers l'instantane partage (sous le verrou de l'appelant) : chaque tache travaille sur sa copie privee, pour ne pas tenir le verrou

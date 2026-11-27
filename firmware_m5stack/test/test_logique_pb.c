@@ -44,6 +44,7 @@ int main(void)
     CHECK(logique_pb_alertes(SEC_EVT_CM5_SILENCE | SEC_EVT_CM5_RESET | SEC_EVT_MODE_CHANGE | SEC_EVT_ARRET_CYCLE, a) == 0);
     CHECK(logique_pb_alertes(SEC_EVT_URGENCE_DECLENCHEE, a) == 1 && a[0].code == recystation_comm_AlertCode_ALERT_EMERGENCY_TRIGGERED && a[0].severite == recystation_comm_AlertSeverity_CRITICAL);
     CHECK(logique_pb_alertes(SEC_EVT_URGENCE_EFFACEE | SEC_EVT_CM5_REPRISE | SEC_EVT_CM5_PAUSE, a) == 3);
+    CHECK(logique_pb_alertes(LOGIQUE_EVT_BATTERIE_BASSE, a) == 1 && a[0].code == recystation_comm_AlertCode_ALERT_BATTERY_LOW && a[0].severite == recystation_comm_AlertSeverity_WARNING);
     CHECK(logique_pb_alertes(LOGIQUE_EVT_CHARIOT_DELAI, a) == 1 && a[0].code == recystation_comm_AlertCode_ALERT_MOTOR_FAULT);
     logique_activite_t act; memset(&act, 0, sizeof act);
     act.mode = SEC_MODE_NORMAL; act.homed = true; act.tri_etat = TRI_CHUTE; act.tri_bac = TRI_BAC_NON_RECYCLABLE; act.compactage = COMPACTAGE_RENTREE;

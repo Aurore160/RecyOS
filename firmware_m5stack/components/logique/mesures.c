@@ -6,6 +6,8 @@ void mesures_init(mesures_t *m)
 {
     m->energie = (ina226_mesure_t){0};
     m->carte = (lm75b_mesure_t){0};
+    m->air = (bme680_mesure_t){0};
+    m->incl = (mpu6050_mesure_t){0};
     presence_init(&m->filtre);
     m->presence.valide = false; m->presence.presente = false;
     for (int i = 0; i < RAPPORT_NB_BACS; i++) {
@@ -52,6 +54,13 @@ void mesures_remplir(const mesures_t *m, rapport_mesures_t *r, uint32_t now_ms)
     r->courant_a = r->courant_valide ? m->energie.courant_a : 0.0f;
     /* bits de defaut : seulement apres le delai de grace du demarrage (les puces sont initialisees par leurs taches) ; une lecture ratee isolee ne les leve pas
      * tant que la valeur n'est pas perimee. Le courant inconnu faute de shunt (INA226_R_SHUNT_MOHM = 0) n'est PAS un defaut. */
+    /* BME680 et MPU6050 : capteurs optionnels (emplacement inconnu). Absents ou perimes : bit de valid_mask a 0, PAS un defaut. */
+    r->temperature_valide = bme680_recente(&m->air, now_ms) && m->air.valide;
+    r->temperature_c = r->temperature_valide ? m->air.temperature_c : 0.0f;
+    r->humidite_valide = r->temperature_valide;
+    r->humidite_pct = r->humidite_valide ? m->air.humidite_pct : 0.0f;
+    r->inclinaison_valide = mpu6050_recente(&m->incl, now_ms) && m->incl.valide;
+    r->inclinaison_deg = r->inclinaison_valide ? m->incl.inclinaison_deg : 0.0f;
     if (now_ms >= MESURES_DEFAUT_DELAI_MS) {
         if (!recente || !m->energie.tension_valide) r->fault_flags |= RAPPORT_DEFAUT_ENERGIE;
         if (!lm75b_recente(&m->carte, now_ms) || !m->carte.valide) r->fault_flags |= RAPPORT_DEFAUT_CARTE;
@@ -64,6 +73,21 @@ void mesures_publier_energie(mesures_t *dst, const mesures_t *src) { dst->energi
 void mesures_carte_pas(mesures_t *m, const lm75b_ops_t *ops, uint32_t now_ms) { (void)lm75b_lire(ops, &m->carte, now_ms); }
 void mesures_carte_invalider(mesures_t *m) { m->carte.valide = false; }
 void mesures_publier_carte(mesures_t *dst, const mesures_t *src) { dst->carte = src->carte; }
+
+void mesures_air_invalider(mesures_t *m) { m->air.valide = false; }
+void mesures_publier_air(mesures_t *dst, const mesures_t *src) { dst->air = src->air; }
+void mesures_incl_invalider(mesures_t *m) { m->incl.valide = false; }
+void mesures_publier_incl(mesures_t *dst, const mesures_t *src) { dst->incl = src->incl; }
+bool mesures_air_temperature(const mesures_t *m, uint32_t now_ms, float *t)
+{
+    if (!bme680_recente(&m->air, now_ms) || !m->air.valide) return false;
+    *t = m->air.temperature_c; return true;
+}
+bool mesures_air_humidite(const mesures_t *m, uint32_t now_ms, float *h)
+{
+    if (!bme680_recente(&m->air, now_ms) || !m->air.valide) return false;
+    *h = m->air.humidite_pct; return true;
+}
 
 void mesures_publier_presence(mesures_t *dst, const mesures_t *src) { dst->presence = src->presence; }
 

@@ -59,7 +59,7 @@ typedef enum { COMPACTAGE_REPOS = 0, COMPACTAGE_SORTIE, COMPACTAGE_PAUSE, COMPAC
 typedef enum { LOG_RES_AUCUN = 0, LOG_RES_OK = 1, LOG_RES_OBSTACLE = 2, LOG_RES_DELAI = 3, LOG_RES_ABANDON = 4 } logique_resultat_t;
 
 /* Evenements propres a la logique, ajoutes (OU) aux SEC_EVT_* passes a publier_evenements. */
-enum { LOGIQUE_EVT_CHARIOT_DELAI = 1u << 16 };      /* deplacement du chariot : delai depasse (TRI_DEFAUT) -> alerte MOTOR_FAULT */
+enum { LOGIQUE_EVT_CHARIOT_DELAI = 1u << 16, LOGIQUE_EVT_BATTERIE_BASSE = 1u << 17 };      /* deplacement du chariot : delai depasse (TRI_DEFAUT) -> alerte MOTOR_FAULT */
 
 typedef struct {
     const logique_ops_t *ops;

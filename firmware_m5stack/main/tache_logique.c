@@ -19,6 +19,12 @@
 #include "lcd_esp.h"
 #include "led_esp.h"
 #include "pcf8574_miroir.h"
+#include "batterie.h"
+#include "ventilateur.h"
+#include "config_ventilateur.h"
+#include "config_sorties.h"
+#include "config_securite.h"
+#include "ina226.h"
 #include "verins_relais.h"
 #include "config_led.h"
 #include "rtc_esp.h"
@@ -51,6 +57,8 @@ static logique_t s_logique;
 static bool s_rapport_demande;              /* READ_SENSORS accepte : rapport immediat apres l'Ack */
 static uint32_t s_t_read_sensors_ms; static bool s_read_sensors_vu;
 static uint32_t s_t_i2c_essai_ms;
+static batterie_t s_batterie;
+static ventilateur_t s_ventilo; static bool s_ventilo_applique;   /* DO1 : niveau deja ecrit (le relais n'est touche que sur changement : le banc peut le commander a la main) */               /* alerte BATTERY_LOW (desactivee tant que BATTERY_LOW_SEUIL_V = 0) */
 static uint64_t s_epoch_recu_s;             /* SET_TIME : dernier instant recu du CM5 (aussi ecrit dans la RTC RX8130CE) */
 static uint32_t s_epoch_recu_ms;
 
@@ -94,6 +102,30 @@ static void repondre(uint32_t id, recystation_comm_AckStatus statut)
 static bool op_eclairage(bool allume) { return aw9523b_relais(aw9523b_global(), AW_RELAIS_ECLAIRAGE, allume); }
 static bool op_charge(bool actif)     { return aw9523b_relais(aw9523b_global(), AW_RELAIS_CHARGE, actif); }
 
+/* Contacteur de puissance (DO4) : branche seulement si SEC_CONTACTEUR_PRESENT. coupure = true : puissance coupee. Un echec d'ecriture est reessaye au pas suivant (la securite rappelle chaque cycle). */
+#if SEC_CONTACTEUR_PRESENT
+static void op_coupure_puissance(bool coupure)
+{
+    (void)aw9523b_relais(aw9523b_global(), AW_RELAIS_CONTACTEUR_NUM, DO4_EXCITE_POUR_ALIMENTER ? !coupure : coupure);
+}
+#define OP_COUPURE op_coupure_puissance
+#else
+#define OP_COUPURE NULL                                      /* DO4 : contacteur absent du pilote (T14), jamais commande */
+#endif
+
+/* DI1 = circuit du bouton d'arret d'urgence, lu seulement si SEC_BOUTON_URGENCE_PRESENT. Illisible = circuit ouvert (urgence) : jamais de "tout va bien" par defaut. */
+#if SEC_BOUTON_URGENCE_PRESENT
+static bool op_di1_ferme(void)
+{
+    uint8_t di = 0;
+    if (!aw9523b_lire_di(aw9523b_global(), &di)) return false;
+    return (((di & 1u) != 0) == (DI1_PRESENT_QUAND_FERME != 0));
+}
+#define OP_DI1 op_di1_ferme
+#else
+#define OP_DI1 NULL                                          /* DI1 ignoree tant que le bouton d'urgence est absent */
+#endif
+
 /* READ_SENSORS : reponse immediate depuis les dernieres valeurs (pas de mesure neuve) ; le rapport part juste apres l'Ack. */
 static sec_ack_t op_commande_autre(const logique_cmd_t *c)
 {
@@ -117,9 +149,9 @@ static bool op_verins_disponibles(void) { return pcf8574_global()->pret; }
 
 /* Pilotes de la logique. Pointeurs volontairement a NULL : coupure_puissance (DO4, contacteur absent, T14), di1_circuit_ferme (pas de bouton d'urgence dans le pilote). commande_autre ne traite que READ_SENSORS (voir Commandes_a_concevoir). */
 static const logique_ops_t OPS = {
-    .reset_cm5 = reset_cm5_appliquer, .coupure_puissance = NULL,   /* DO4 : contacteur absent du pilote (T14), jamais commande */ .afficher_hors_service = lcd_esp_afficher_hors_service,
+    .reset_cm5 = reset_cm5_appliquer, .coupure_puissance = OP_COUPURE, .afficher_hors_service = lcd_esp_afficher_hors_service,
     .chariot_deplacer = chariot_op_deplacer, .chariot_arreter = chariot_op_arreter, .chariot_arrive = chariot_op_arrive, .servo_aller = servo_op_aller, .homing_lancer = chariot_op_homing_lancer,
-    .eclairage = op_eclairage, .charge_usb = op_charge, .di1_circuit_ferme = NULL,   /* DI1 ignoree tant que le bouton d'urgence est absent (SEC_BOUTON_URGENCE_PRESENT = 0) */
+    .eclairage = op_eclairage, .charge_usb = op_charge, .di1_circuit_ferme = OP_DI1,
     .publier_evenements = publier_evenements, .commande_autre = op_commande_autre,
     .appliquer_verins = op_appliquer_verins, .verins_disponibles = op_verins_disponibles,   /* relais des verins (PCF8574T), table du 27/11 : a verifier au banc, a vide */
     .appliquer_led = led_esp_appliquer,                          /* SET_LED + couleurs imposees (urgence, CM5 muet) : LED RGB du StamPLC (PI4IOE5V6408) */
@@ -177,6 +209,7 @@ static void envoyer_rapport(uint32_t now)
     m.charge_masque = (s_logique.charge_connu && s_logique.charge_applique) ? 1u : 0u;
     const bool i2c_defaut = i2c_bus_en_defaut(i2c_bus_global());
     if (i2c_defaut) m.fault_flags |= RAPPORT_DEFAUT_I2C;
+    if (s_batterie.basse) m.fault_flags |= RAPPORT_DEFAUT_BATTERIE;
     if (!i2c_defaut || (uint32_t)(now - s_t_i2c_essai_ms) >= I2C_DEFAUT_RETENTE_MS) {
         if (i2c_defaut) s_t_i2c_essai_ms = now;
         uint8_t di = 0;
@@ -214,6 +247,16 @@ static void tache(void *arg)
         if (s_hb_cm5) { s_hb_cm5 = false; logique_heartbeat_cm5_recu(&s_logique); }
         uint32_t now = maintenant_ms();
         logique_pas(&s_logique, now);
+        {   /* batterie : derniere tension du bus (INA226) ; alerte une seule fois par descente */
+            mesures_t mm; tache_mesures_instantane(&mm);
+            const bool v_ok = ina226_recente(&mm.energie, now) && mm.energie.tension_valide;
+            if (batterie_pas(&s_batterie, v_ok, mm.energie.tension_v, now)) publier_evenements(LOGIQUE_EVT_BATTERIE_BASSE);
+            /* ventilateur DO1 : regule d'apres la zone technique (BME680) ; sans mesure ou actionneurs interdits (urgence, CM5 muet) : eteint */
+            float t_air = 0.0f, h_air = 0.0f;
+            const bool t_ok = mesures_air_temperature(&mm, now, &t_air), h_ok = mesures_air_humidite(&mm, now, &h_air);
+            const bool voulu = ventilateur_voulu(&s_ventilo, t_ok, t_air, h_ok, h_air, s_logique.interdits, now);
+            if (voulu != s_ventilo_applique && aw9523b_relais(aw9523b_global(), AW_RELAIS_VENTILATEUR_NUM, voulu)) s_ventilo_applique = voulu;
+        }
         if (s_logique.homing_en_cours) {                              /* homing termine par le pilote : a annoncer a la logique depuis CETTE tache */
             const chariot_homing_t h = chariot_esp_homing_etat();
             if (h == CH_H_OK || h == CH_H_ECHEC) { chariot_esp_homing_acquitter(); logique_homing_termine(&s_logique, h == CH_H_OK); }
@@ -239,6 +282,8 @@ esp_err_t tache_logique_demarrer(bool self_test_ok)
     s_file = xQueueCreate(FILE_COMMANDES, sizeof(msg_cmd_t));
     if (!s_file) return ESP_ERR_NO_MEM;
     logique_init(&s_logique, &OPS, securite_instance(), maintenant_ms());
+    batterie_init(&s_batterie);
+    ventilateur_init(&s_ventilo);
     esp_err_t e = transport_init(&GEST);
     if (e != ESP_OK) { ESP_LOGE(TAG, "UART : %s", esp_err_to_name(e)); return e; }
     if (xTaskCreate(tache, "logique", 6144, NULL, 5, NULL) != pdTRUE) return ESP_ERR_NO_MEM;
