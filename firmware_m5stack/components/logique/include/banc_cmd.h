@@ -14,6 +14,10 @@ typedef enum {
     BANC_ESSAI,         /* TEST_ACTUATOR transmis a la tache logique (avec ses regles) : a = actionneur 0 a 4, b = value, c = duration_ms ; les valeurs hors regles sont refusees par la logique (INVALID), pas ici */
     BANC_MODE,          /* SET_MODE transmis a la tache logique : a = 1 normal, 2 vidage, 3 maintenance */
     BANC_CM5,           /* a = 1 : simule les heartbeats du CM5 (evite le « hors service » apres 120 s) ; a = 0 : les arrete */
+    BANC_LED,           /* SET_LED transmis a la tache logique : a = rouge, b = vert, c = bleu (0 a 255 ; canaux tout-ou-rien : 128 et plus allume) */
+    BANC_ABORT,         /* ABORT_CYCLE transmis a la tache logique : arrete l'essai ou le cycle en cours (sans verrou d'urgence) */
+    BANC_URGENCE,       /* EMERGENCY_STOP transmis a la tache logique, comme le CM5 */
+    BANC_REPRISE,       /* CLEAR_EMERGENCY transmis a la tache logique (refuse si le materiel n'est pas rearme) */
     BANC_ARRETER, BANC_HOMING, BANC_REDEMARRER,
     BANC_INCONNU,       /* commande inconnue */
     BANC_ARGUMENT       /* commande connue, argument absent, invalide ou hors plage */

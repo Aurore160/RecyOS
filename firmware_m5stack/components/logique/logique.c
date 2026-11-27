@@ -20,6 +20,7 @@ void logique_init(logique_t *l, const logique_ops_t *ops, securite_t *sec, uint3
     l->compactage_retour_ms = 0;
     l->dernier_tri = LOG_RES_AUCUN; l->dernier_compactage = LOG_RES_AUCUN; l->evt_logique = 0;
     l->essai = (essai_t){0};
+    led_etat_init(&l->led);
     l->homing_en_cours = false;
     l->hb_cm5_recu = false;
     l->abort_demande = false;
@@ -232,6 +233,10 @@ sec_ack_t logique_commande(logique_t *l, const logique_cmd_t *cmd, uint32_t now_
         l->eclairage_demande = (cmd->valeur != 0);
         l->t_eclairage_ms = now_ms;
         return SEC_ACK_OK;
+    case SEC_CMD_SET_LED:                   /* led_id = param ; valeur = 0xRRGGBB (logique_pb a deja refuse un composant > 255) */
+        if (!l->ops || !l->ops->appliquer_led) return SEC_ACK_INVALID;          /* LED non pilotee */
+        return led_etat_demander(&l->led, (uint32_t)c->param, ((uint32_t)cmd->valeur >> 16) & 0xFFu, ((uint32_t)cmd->valeur >> 8) & 0xFFu, (uint32_t)cmd->valeur & 0xFFu)
+               ? SEC_ACK_OK : SEC_ACK_INVALID;
     case SEC_CMD_SET_CHARGE_PORT:           /* port 1 seul : un relais (DO3) pour les 2 convertisseurs */
         l->charge_demande = (cmd->valeur != 0);
         l->t_charge_ms = now_ms;
@@ -261,6 +266,11 @@ void logique_pas(logique_t *l, uint32_t now) {
         if (o->reset_cm5) o->reset_cm5(s.reset_cm5_actif);
         if (o->coupure_puissance) o->coupure_puissance(s.coupure_puissance);
         if (o->afficher_hors_service) o->afficher_hors_service(s.hors_service);
+        if (o->appliquer_led) {                     /* urgence rouge > CM5 muet magenta > demande du CM5 ; reecrite tant que l'ecriture echoue */
+            uint8_t canaux = 0;
+            if (led_etat_a_ecrire(&l->led, s.urgence_active, s.hors_service, &canaux))
+                led_etat_ecrit(&l->led, canaux, o->appliquer_led((canaux & 4u) != 0, (canaux & 2u) != 0, (canaux & 1u) != 0));
+        }
     }
 
     /* 3. arret des cycles */

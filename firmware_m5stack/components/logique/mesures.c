@@ -5,6 +5,7 @@ _Static_assert(RAPPORT_NB_BACS == CAPTEUR_NIVEAU_NB_BACS, "nombre de bacs differ
 void mesures_init(mesures_t *m)
 {
     m->energie = (ina226_mesure_t){0};
+    m->carte = (lm75b_mesure_t){0};
     presence_init(&m->filtre);
     m->presence.valide = false; m->presence.presente = false;
     for (int i = 0; i < RAPPORT_NB_BACS; i++) {
@@ -49,11 +50,20 @@ void mesures_remplir(const mesures_t *m, rapport_mesures_t *r, uint32_t now_ms)
     r->tension_v = r->tension_valide ? m->energie.tension_v : 0.0f;
     r->courant_valide = recente && m->energie.courant_valide;
     r->courant_a = r->courant_valide ? m->energie.courant_a : 0.0f;
+    /* bits de defaut : seulement apres le delai de grace du demarrage (les puces sont initialisees par leurs taches) ; une lecture ratee isolee ne les leve pas
+     * tant que la valeur n'est pas perimee. Le courant inconnu faute de shunt (INA226_R_SHUNT_MOHM = 0) n'est PAS un defaut. */
+    if (now_ms >= MESURES_DEFAUT_DELAI_MS) {
+        if (!recente || !m->energie.tension_valide) r->fault_flags |= RAPPORT_DEFAUT_ENERGIE;
+        if (!lm75b_recente(&m->carte, now_ms) || !m->carte.valide) r->fault_flags |= RAPPORT_DEFAUT_CARTE;
+    }
 }
 
 void mesures_energie_pas(mesures_t *m, const ina226_ops_t *ops, uint32_t now_ms) { (void)ina226_lire(ops, &m->energie, now_ms); }
 void mesures_energie_invalider(mesures_t *m) { m->energie.tension_valide = false; m->energie.courant_valide = false; }
 void mesures_publier_energie(mesures_t *dst, const mesures_t *src) { dst->energie = src->energie; }
+void mesures_carte_pas(mesures_t *m, const lm75b_ops_t *ops, uint32_t now_ms) { (void)lm75b_lire(ops, &m->carte, now_ms); }
+void mesures_carte_invalider(mesures_t *m) { m->carte.valide = false; }
+void mesures_publier_carte(mesures_t *dst, const mesures_t *src) { dst->carte = src->carte; }
 
 void mesures_publier_presence(mesures_t *dst, const mesures_t *src) { dst->presence = src->presence; }
 

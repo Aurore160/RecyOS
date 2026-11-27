@@ -75,6 +75,15 @@ banc_cmd_t banc_analyser(const char *ligne)
     } else if (!strcmp(m0, "mode")) {
         c.type = BANC_MODE;
         if (nargs != 1 || mauvais || !entier(m1, 1, 3, &c.a)) c.type = BANC_ARGUMENT;
+    } else if (!strcmp(m0, "led")) {
+        c.type = BANC_LED;                                    /* "led ROUGE VERT BLEU" : les 3 composants sont obligatoires */
+        if (nargs != 3 || mauvais || !entier(m1, 0, 255, &c.a) || !entier(m2, 0, 255, &c.b) || !entier(m3, 0, 255, &c.c)) c.type = BANC_ARGUMENT;
+    } else if (!strcmp(m0, "abort")) {
+        c.type = BANC_ABORT;
+    } else if (!strcmp(m0, "urgence")) {
+        c.type = BANC_URGENCE;
+    } else if (!strcmp(m0, "reprise")) {
+        c.type = BANC_REPRISE;
     } else if (!strcmp(m0, "cm5")) {
         c.type = BANC_CM5;
         if (nargs != 1 || mauvais || !entier(m1, 0, 1, &c.a)) c.type = BANC_ARGUMENT;
@@ -85,7 +94,7 @@ banc_cmd_t banc_analyser(const char *ligne)
 
     /* Les commandes sans argument n'en acceptent aucun. */
     if ((c.type == BANC_AIDE || c.type == BANC_ETAT || c.type == BANC_DI || c.type == BANC_M18 || c.type == BANC_NIVEAU ||
-         c.type == BANC_ZERO || c.type == BANC_ARRETER || c.type == BANC_HOMING || c.type == BANC_REDEMARRER) && nargs != 0)
+         c.type == BANC_ZERO || c.type == BANC_ABORT || c.type == BANC_URGENCE || c.type == BANC_REPRISE || c.type == BANC_ARRETER || c.type == BANC_HOMING || c.type == BANC_REDEMARRER) && nargs != 0)
         c.type = BANC_ARGUMENT;
     return c;
 }

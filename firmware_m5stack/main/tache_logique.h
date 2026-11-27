@@ -12,6 +12,12 @@ esp_err_t tache_logique_demarrer(bool self_test_ok);
  * emis sur la liaison, il est ecrit dans le journal). Rendent false si la file est pleine. A retirer avec la console (RECYSTATION_BANC_CONSOLE = 0). */
 bool tache_logique_console_essai(int actionneur, int32_t valeur, uint32_t duree_ms);
 bool tache_logique_console_mode(int mode);
+/* ABORT_CYCLE / EMERGENCY_STOP / CLEAR_EMERGENCY comme le CM5 (pour tester les interruptions d'un essai sur la carte). */
+/* SET_LED comme le CM5 (led_id = LED_ID_VALIDE), composants 0 a 255. */
+bool tache_logique_console_led(int rouge, int vert, int bleu);
+bool tache_logique_console_abort(void);
+bool tache_logique_console_urgence(void);
+bool tache_logique_console_reprise(void);
 /* vivant = true : la tache logique simule un heartbeat du CM5 a chaque pas (evite le « hors service » apres 120 s) ; false : arrete la simulation. */
 void tache_logique_console_cm5(bool vivant);
 #endif

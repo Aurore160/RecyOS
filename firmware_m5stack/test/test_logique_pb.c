@@ -26,6 +26,10 @@ int main(void)
     c = (recystation_comm_Command)recystation_comm_Command_init_zero;
     c.type = recystation_comm_CommandType_CMD_SET_LED; c.which_params = recystation_comm_Command_set_led_tag; c.params.set_led.red = 255; c.params.set_led.green = 0x10; c.params.set_led.blue = 0x01;
     CHECK(logique_pb_vers_cmd(&c, &o, &ep) && o.valeur == 0xFF1001);
+    c.params.set_led.blue = 255; CHECK(logique_pb_vers_cmd(&c, &o, &ep) && o.valeur == 0xFF10FF);
+    c.params.set_led.blue = 256; CHECK(!logique_pb_vers_cmd(&c, &o, &ep));                    /* composant > 255 : refuse, jamais tronque */
+    c.params.set_led.blue = 1; c.params.set_led.red = 0xFFFFFFFFu; CHECK(!logique_pb_vers_cmd(&c, &o, &ep));
+    c.params.set_led.red = 255; c.params.set_led.green = 1000; CHECK(!logique_pb_vers_cmd(&c, &o, &ep));
     c = (recystation_comm_Command)recystation_comm_Command_init_zero;
     c.type = recystation_comm_CommandType_CMD_SET_TIME; c.which_params = recystation_comm_Command_set_time_tag; c.params.set_time.epoch_seconds_utc = 1795000000ull;
     CHECK(logique_pb_vers_cmd(&c, &o, &ep) && o.base.type == SEC_CMD_SET_TIME && ep == 1795000000ull);

@@ -1,6 +1,7 @@
 #include <stdio.h>
 #include "mesures.h"
 #include "config_ina226.h"
+#include "config_lm75b.h"
 static int fails, checks;
 #define CHECK(c) do { checks++; if (!(c)) { fails++; printf("ECHEC ligne %d : %s\n", __LINE__, #c); } } while (0)
 
@@ -22,6 +23,10 @@ static uint16_t i_bus = 19200, i_shunt = 400; static bool i_ko;
 static bool f_i_lire(uint8_t reg, uint16_t *v) { if (i_ko) return false; *v = (reg == INA226_REG_BUS) ? i_bus : i_shunt; return true; }
 static bool f_i_ecrire(uint8_t reg, uint16_t v) { (void)reg; (void)v; return true; }
 static const ina226_ops_t ina_ops = { f_i_ecrire, f_i_lire };
+static uint16_t lm_brut = 0x1900; static bool lm_ko;
+static bool f_lm16(uint8_t reg, uint16_t *v) { (void)reg; if (lm_ko) return false; *v = lm_brut; return true; }
+static bool f_lm8(uint8_t reg, uint8_t *v) { (void)reg; *v = 0; return true; }
+static const lm75b_ops_t lm_ops = { f_lm16, f_lm8 };
 
 int main(void)
 {
@@ -111,6 +116,35 @@ int main(void)
     CHECK(!r.tension_valide);                                                      /* rien publie */
     mesures_publier_energie(&pe, &e); mesures_remplir(&pe, &r, 1300);
     CHECK(r.tension_valide);
+
+    /* 10. carte (LM75B) : valeur propre a la carte (pas dans le rapport), invalide si illisible, invalidee sur demande, publiee a part */
+    mesures_t c; mesures_init(&c);
+    CHECK(!c.carte.valide && !lm75b_recente(&c.carte, 0));
+    mesures_carte_pas(&c, &lm_ops, 2000);
+    CHECK(c.carte.valide && c.carte.temperature_c == 25.0f && lm75b_recente(&c.carte, 2000));
+    lm_ko = true; mesures_carte_pas(&c, &lm_ops, 2100); CHECK(!c.carte.valide); lm_ko = false;
+    mesures_carte_pas(&c, &lm_ops, 2200); CHECK(c.carte.valide);
+    mesures_carte_invalider(&c); CHECK(!c.carte.valide);
+    mesures_carte_pas(&c, &lm_ops, 2300);
+    mesures_t pc; mesures_init(&pc); mesures_publier_carte(&pc, &c); CHECK(pc.carte.valide && pc.carte.temperature_c == 25.0f);
+    CHECK(!pc.energie.tension_valide);                                             /* la publication ne touche que la carte */
+
+    /* 11. bits de defaut capteur : jamais pendant le delai de grace du demarrage, ensuite si INA226 ou LM75B muet / perime ; courant sans shunt = pas un defaut */
+    mesures_t d; mesures_init(&d); rapport_init(&r);
+    mesures_remplir(&d, &r, MESURES_DEFAUT_DELAI_MS - 1);
+    CHECK(r.fault_flags == 0);                                                     /* demarrage : rien d'encore lu, mais pas de defaut */
+    mesures_remplir(&d, &r, MESURES_DEFAUT_DELAI_MS);
+    CHECK(r.fault_flags == (RAPPORT_DEFAUT_ENERGIE | RAPPORT_DEFAUT_CARTE));       /* delai passe, puces muettes */
+    i_ko = false; lm_ko = false;
+    mesures_energie_pas(&d, &ina_ops, 20000); mesures_carte_pas(&d, &lm_ops, 20000); rapport_init(&r);
+    mesures_remplir(&d, &r, 20000);
+    CHECK(r.fault_flags == 0);                                                     /* les deux lisent : aucun bit (meme sans shunt) */
+    rapport_init(&r); mesures_remplir(&d, &r, 20000 + LM75B_PEREMPTION_MS + 1);
+    CHECK((r.fault_flags & RAPPORT_DEFAUT_CARTE) && (r.fault_flags & RAPPORT_DEFAUT_ENERGIE));   /* les deux valeurs sont perimees */
+    mesures_carte_pas(&d, &lm_ops, 30000); rapport_init(&r); mesures_remplir(&d, &r, 30000);
+    CHECK(!(r.fault_flags & RAPPORT_DEFAUT_CARTE) && (r.fault_flags & RAPPORT_DEFAUT_ENERGIE));   /* l'energie n'a pas ete relue : defaut ; la carte revient */
+    rapport_init(&r); r.fault_flags = RAPPORT_DEFAUT_I2C; mesures_remplir(&d, &r, 30000);
+    CHECK((r.fault_flags & RAPPORT_DEFAUT_I2C) && (r.fault_flags & RAPPORT_DEFAUT_ENERGIE));      /* les bits deja leves sont conserves */
 
     printf("test_mesures : %d verifications, %d echec(s)\n", checks, fails);
     return fails ? 1 : 0;

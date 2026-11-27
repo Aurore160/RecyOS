@@ -8,7 +8,8 @@ static void deverrou(aw9523b_t *a) { if (a->ops && a->ops->deverrouiller) a->ops
 
 bool aw9523b_init(aw9523b_t *a, const aw9523b_ops_t *ops)
 {
-    a->ops = ops; a->pret = false; a->defaut_bus = false; a->sortie_p0 = REPOS_P0;
+    a->ops = ops; a->pret = false; a->defaut_bus = false; a->sortie_p0 = REPOS_P0; a->refus_intervalle = false;
+    for (int i = 0; i < AW9523B_NB_RELAIS; i++) { a->change_fait[i] = false; a->t_change_ms[i] = 0; }
     verrou(a);
     uint8_t id = 0;
     bool ok = ops->ecrire_reg(AW9523B_REG_RESET, 0x00)                       /* tout revient aux valeurs par defaut : broches en entree, relais coupes */
@@ -29,9 +30,17 @@ bool aw9523b_relais(aw9523b_t *a, int num, bool actif)
     const uint8_t bit = (uint8_t)(1u << (num - 1));
     const bool niveau_haut = AW9523B_RELAIS_ACTIF_HAUT ? actif : !actif;
     verrou(a);
+    const bool deja = ((a->sortie_p0 & bit) != 0) == niveau_haut;
+    const uint32_t now = (a->ops && a->ops->maintenant_ms) ? a->ops->maintenant_ms() : 0;
+    a->refus_intervalle = false;
+    if (deja) { deverrou(a); return true; }          /* rien a changer : pas d'ecriture, pas de nouvelle date */
+    const uint32_t imin = AW9523B_RELAIS_INTERVALLE_MIN_MS;
+    if (actif && imin > 0 && a->ops && a->ops->maintenant_ms && a->change_fait[num - 1] && (uint32_t)(now - a->t_change_ms[num - 1]) < imin) {
+        a->refus_intervalle = true; deverrou(a); return false;
+    }
     uint8_t nouveau = niveau_haut ? (uint8_t)(a->sortie_p0 | bit) : (uint8_t)(a->sortie_p0 & ~bit);
     const bool ok = a->ops->ecrire_reg(AW9523B_REG_SORTIE_P0, nouveau);
-    if (ok) { a->sortie_p0 = nouveau; a->defaut_bus = false; } else a->defaut_bus = true;
+    if (ok) { a->sortie_p0 = nouveau; a->defaut_bus = false; a->t_change_ms[num - 1] = now; a->change_fait[num - 1] = true; } else a->defaut_bus = true;
     deverrou(a);
     return ok;
 }

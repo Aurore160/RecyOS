@@ -41,6 +41,11 @@ int main(void)
     T("mode 0", BANC_ARGUMENT); T("mode 4", BANC_ARGUMENT); T("mode", BANC_ARGUMENT); T("mode 1 2", BANC_ARGUMENT); T("mode x", BANC_ARGUMENT);
     { banc_cmd_t c = banc_analyser("cm5 1"); CHECK(c.type == BANC_CM5 && c.a == 1); }
     { banc_cmd_t c = banc_analyser("cm5 0"); CHECK(c.type == BANC_CM5 && c.a == 0); }
+    { banc_cmd_t c = banc_analyser("led 255 0 128"); CHECK(c.type == BANC_LED && c.a == 255 && c.b == 0 && c.c == 128); }
+    T("led 0 0 0", BANC_LED); T("led 255 255 255", BANC_LED);
+    T("led 256 0 0", BANC_ARGUMENT); T("led 0 -1 0", BANC_ARGUMENT); T("led 0 0", BANC_ARGUMENT); T("led", BANC_ARGUMENT); T("led 1 2 3 4", BANC_ARGUMENT); T("led a b c", BANC_ARGUMENT);
+    T("abort", BANC_ABORT); T("urgence", BANC_URGENCE); T("reprise", BANC_REPRISE);
+    T("abort 1", BANC_ARGUMENT); T("urgence 0", BANC_ARGUMENT); T("reprise x", BANC_ARGUMENT);
     T("cm5 2", BANC_ARGUMENT); T("cm5", BANC_ARGUMENT); T("cm5 1 1", BANC_ARGUMENT);
     printf("test_banc_cmd : %d verifications, %d echec(s)\n", checks, fails);
     return fails ? 1 : 0;

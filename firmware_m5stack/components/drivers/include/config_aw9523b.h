@@ -14,6 +14,11 @@
 #ifndef AW9523B_P0_PUSH_PULL
 #define AW9523B_P0_PUSH_PULL      1
 #endif
+/* Intervalle minimum entre deux changements d'etat d'un meme relais (protege les contacts d'un battement). [PROPOSITION, a confirmer avec la fiche du relais]
+ * Seule une EXCITATION trop proche du dernier changement est refusee ; une coupure n'est jamais retardee (securite). 0 = pas de limite. */
+#ifndef AW9523B_RELAIS_INTERVALLE_MIN_MS
+#define AW9523B_RELAIS_INTERVALLE_MIN_MS 1000u
+#endif
 #ifndef AW9523B_DI_INVERSEES
 /* 26/11 : lecture A VIDE (aucune DI branchee) = 0xFF avec la valeur 1 : le repos lisait "signal present" sur les 8 voies, donc la polarite etait fausse.
  * Mise a 0 : le repos doit lire 0x00. A CONFIRMER avec un vrai signal 5 a 36 V sur une DI (voir le message du 26/11). */

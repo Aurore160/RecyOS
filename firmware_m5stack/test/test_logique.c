@@ -2,6 +2,7 @@
 #include <stdio.h>
 #include <string.h>
 #include "logique.h"
+#include "config_led.h"
 
 static int fails = 0, checks = 0;
 #define CHECK(c) do { checks++; if (!(c)) { fails++; printf("ECHEC ligne %d : %s\n", __LINE__, #c); } } while (0)
@@ -31,13 +32,17 @@ static bool usb(bool a) { f_usb = a; n_usb++; return true; }
 static int n_rel, last_delta, last_rel_v; static bool last_rel_borne, f_rel_ok = true;
 static bool rel(int32_t d, uint32_t v, bool borne) { if (!f_rel_ok) return false; n_rel++; last_delta = (int)d; last_rel_v = (int)v; last_rel_borne = borne; f_arrive = false; return true; }
 
-static const logique_ops_t OPS = { reset_cm5, coupure, hs, verins, dep, arret, arrive, servo, home, lum, usb, di1, evt, autre, rel };
-static const logique_ops_t OPS_SANS = { reset_cm5, coupure, hs, NULL, dep, arret, arrive, NULL, home, lum, usb, di1, evt, autre, NULL };   /* verins, servo et essai du chariot non branches */
+static int n_led, led_r, led_v, led_b; static bool f_led_ok = true;
+static bool led_f(bool r, bool v, bool b) { n_led++; if (!f_led_ok) return false; led_r = r; led_v = v; led_b = b; return true; }
+
+static const logique_ops_t OPS = { reset_cm5, coupure, hs, verins, dep, arret, arrive, servo, home, lum, usb, di1, evt, autre, rel, led_f };
+static const logique_ops_t OPS_SANS = { reset_cm5, coupure, hs, NULL, dep, arret, arrive, NULL, home, lum, usb, di1, evt, autre, NULL, NULL };   /* verins, servo, essai du chariot et LED non branches */
 
 static securite_t S; static logique_t L; static uint32_t T;
 
 static void tout_zero(void) { f_lum = f_usb = false; n_lum = n_usb = 0; f_lum_ok = true; f_reset = f_coupure = f_hs = f_arrive = false; f_di1 = true; n_dep = n_arret = n_servo = n_home = n_verins = 0;
-    last_servo = last_cible = -1; memset(f_sens, 0, sizeof f_sens); f_evt = 0; f_verins_ok = true; n_rel = 0; last_delta = last_rel_v = 0; last_rel_borne = false; f_rel_ok = true; }
+    last_servo = last_cible = -1; memset(f_sens, 0, sizeof f_sens); f_evt = 0; f_verins_ok = true; n_rel = 0; last_delta = last_rel_v = 0; last_rel_borne = false; f_rel_ok = true;
+    n_led = 0; led_r = led_v = led_b = -1; f_led_ok = true; }
 
 /* demarre avec un CM5 vivant et un chariot reference */
 static void depart(void) {
@@ -160,8 +165,7 @@ int main(void) {
 
     /* 8. commandes sans effet ici : deleguees, ou INVALID si non branchees */
     depart();
-    CHECK(cmd(SEC_CMD_SET_LED, 1) == SEC_ACK_OK);
-    { logique_ops_t o2 = OPS; o2.commande_autre = NULL; logique_init(&L, &o2, &S, T); CHECK(cmd(SEC_CMD_SET_LED, 1) == SEC_ACK_INVALID); }
+    { logique_ops_t o2 = OPS; o2.commande_autre = NULL; logique_init(&L, &o2, &S, T); CHECK(cmd(SEC_CMD_READ_SENSORS, 0) == SEC_ACK_INVALID); }   /* READ_SENSORS : INVALID si non branchee */
 
     /* 9. barre LED (DO2) : decisions CTO du 25/11 */
     depart();
@@ -412,6 +416,32 @@ int main(void) {
     CHECK(cmd(SEC_CMD_SET_MODE, SEC_MODE_NORMAL) == SEC_ACK_REFUSED_NOT_HOMED);                 /* reference perdue : HOME d'abord (spec v0.6 §8) */
     logique_homing_termine(&L, true);
     CHECK(cmd(SEC_CMD_SET_MODE, SEC_MODE_NORMAL) == SEC_ACK_OK);
+
+    /* 14. SET_LED : LED RGB interne, trois canaux tout-ou-rien. led_id valide = LED_ID_VALIDE ; valeur = 0xRRGGBB. Priorite : urgence (rouge) > CM5 muet (magenta) > demande */
+    depart(); avance(100);
+    CHECK(n_led >= 1 && led_r == 0 && led_v == 0 && led_b == 0);                          /* par defaut : eteinte */
+    CHECK(cmdv(SEC_CMD_SET_LED, LED_ID_VALIDE, 0x00FF00) == SEC_ACK_OK); avance(100);
+    CHECK(led_r == 0 && led_v == 1 && led_b == 0);                                        /* vert */
+    { int n = n_led; avance(500); CHECK(n_led == n); }                                    /* niveau inchange : pas de reecriture */
+    CHECK(cmdv(SEC_CMD_SET_LED, LED_ID_VALIDE + 1, 0xFF0000) == SEC_ACK_INVALID); avance(100);
+    CHECK(led_r == 0 && led_v == 1);                                                      /* identifiant inconnu : refuse, rien ne change */
+    CHECK(cmdv(SEC_CMD_SET_LED, LED_ID_VALIDE, 0xFF8000) == SEC_ACK_OK); avance(100);
+    CHECK(led_r == 1 && led_v == 1 && led_b == 0);                                        /* orange : rouge + vert (composant 0x80 allume le canal) */
+    f_led_ok = false; n_led = 0;
+    CHECK(cmdv(SEC_CMD_SET_LED, LED_ID_VALIDE, 0x0000FF) == SEC_ACK_OK); avance(300);
+    CHECK(n_led >= 3 && led_b == 0 && led_r == 1);                                        /* ecriture en echec : re-essayee a chaque pas, ancien niveau materiel */
+    f_led_ok = true; avance(100);
+    CHECK(led_r == 0 && led_v == 0 && led_b == 1);                                        /* bleu des que le bus revient */
+    CHECK(cmd(SEC_CMD_EMERGENCY_STOP, 0) == SEC_ACK_OK); avance(100);
+    CHECK(led_r == 1 && led_v == 0 && led_b == 0);                                        /* urgence : rouge, quoi que demande le CM5 */
+    CHECK(cmdv(SEC_CMD_SET_LED, LED_ID_VALIDE, 0x00FF00) == SEC_ACK_OK); avance(100);     /* la demande est gardee ... */
+    CHECK(led_r == 1 && led_v == 0);                                                      /* ... mais n'agit pas pendant l'urgence */
+    depart(); avance(100);
+    CHECK(cmdv(SEC_CMD_SET_LED, LED_ID_VALIDE, 0x00FF00) == SEC_ACK_OK); avance(100);
+    for (uint32_t i = 0; i < 70; i++) { T += 100; logique_pas(&L, T); }                   /* 7 s sans heartbeat : Hors service */
+    CHECK(f_hs && led_r == 1 && led_v == 0 && led_b == 1);                                /* magenta */
+    depart(); L.ops = &OPS_SANS;
+    CHECK(cmdv(SEC_CMD_SET_LED, LED_ID_VALIDE, 0x00FF00) == SEC_ACK_INVALID);             /* LED non branchee : INVALID */
 
     printf("%d verifications, %d echecs\n", checks, fails);
     return fails ? 1 : 0;

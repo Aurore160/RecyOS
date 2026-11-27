@@ -6,12 +6,14 @@
 #include "rapport.h"
 #include "logique.h"
 #include "ina226.h"
+#include "lm75b.h"
 
 /* Dernieres mesures de presence et de niveau, pour le SensorReport. Module sans materiel : testable sur PC (test/test_mesures.c).
  * Deux producteurs (deux taches, voir main/tache_mesures.c), un consommateur (la tache logique) : le verrou est pose par l'appelant.
  *  - presence : mesures_presence_pas() toutes les PRESENCE_PERIODE_MS (100 ms) ;
  *  - niveau   : mesures_niveau_pas() toutes les NIVEAU_PERIODE_CYCLE_MS (500 ms), UN bac par appel, a tour de role (mesure bloquante).
  * Regle : une valeur trop ancienne (plus de MESURES_PEREMPTION_MS, tache arretee ou bac saute) est INVALIDE dans le rapport, jamais rendue comme actuelle. */
+#define MESURES_DEFAUT_DELAI_MS 10000u  /* [PROPOSITION] delai de grace apres le demarrage avant de lever un bit de defaut capteur (INA226, LM75B) */
 #define MESURES_PEREMPTION_MS   5000u   /* [PROPOSITION] un bac est mesure toutes les 1,5 s : 3 cycles manques avant de le declarer invalide */
 
 typedef struct {
@@ -22,6 +24,7 @@ typedef struct {
     uint32_t niveau_ms[RAPPORT_NB_BACS];
     bool niveau_fait[RAPPORT_NB_BACS];  /* au moins une mesure faite (valide ou non) */
     int curseur;
+    lm75b_mesure_t carte;               /* LM75B : temperature de la carte (pas dans le SensorReport : temperature_c = air du bac, BME680) */
     ina226_mesure_t energie;            /* INA226 : tension du bus et courant (invalides tant que rien n'est lu ou si la lecture est trop ancienne) */
 } mesures_t;
 
@@ -37,6 +40,10 @@ int mesures_niveau_pas(mesures_t *m, const capteur_niveau_ops_t *ops, float temp
 void mesures_energie_pas(mesures_t *m, const ina226_ops_t *ops, uint32_t now_ms);
 void mesures_energie_invalider(mesures_t *m);
 void mesures_publier_energie(mesures_t *dst, const mesures_t *src);
+/* LM75B : une lecture ; echec : mesure invalide. */
+void mesures_carte_pas(mesures_t *m, const lm75b_ops_t *ops, uint32_t now_ms);
+void mesures_carte_invalider(mesures_t *m);
+void mesures_publier_carte(mesures_t *dst, const mesures_t *src);
 /* Ecrit presence, niveaux, tension et courant dans le rapport (les autres champs ne sont pas touches). */
 void mesures_remplir(const mesures_t *m, rapport_mesures_t *r, uint32_t now_ms);
 /* Copie vers l'instantane partage (sous le verrou de l'appelant) : chaque tache travaille sur sa copie privee, pour ne pas tenir le verrou

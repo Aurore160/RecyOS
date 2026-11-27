@@ -31,6 +31,7 @@ typedef struct {
     bool (*lire_reg)(uint8_t reg, uint8_t *valeur);
     void (*verrouiller)(void);                          /* NULL sur PC */
     void (*deverrouiller)(void);
+    uint32_t (*maintenant_ms)(void);                    /* horloge pour l'intervalle minimum entre deux commutations ; NULL : pas de limite */
 } aw9523b_ops_t;
 
 typedef struct {
@@ -38,12 +39,17 @@ typedef struct {
     uint8_t sortie_p0;          /* derniere valeur ENVOYEE avec succes au registre de sortie du port 0 (niveau des broches, polarite comprise) */
     bool pret;
     bool defaut_bus;            /* derniere operation en echec : l'etat reel des relais est inconnu */
+    uint32_t t_change_ms[4];    /* date du dernier changement d'etat REUSSI de chaque relais */
+    bool change_fait[4];
+    bool refus_intervalle;      /* derniere demande refusee parce que l'intervalle minimum n'etait pas ecoule (le bus n'est pas en cause) */
 } aw9523b_t;
 
 /* Reset de la puce, controle de l'identifiant (0x23), relais ecrits a l'etat de repos AVANT de passer les broches en sortie, puis directions.
  * Rend false (pret = false) si la puce ne repond pas ou n'est pas une AW9523B. */
 bool aw9523b_init(aw9523b_t *a, const aw9523b_ops_t *ops);
-/* Relais num = 1 a 4 (DO1 a DO4). false : numero invalide, puce non prete ou ecriture echouee (miroir inchange, defaut_bus leve). */
+/* Relais num = 1 a 4 (DO1 a DO4). false : numero invalide, puce non prete, ecriture echouee (miroir inchange, defaut_bus leve) ou excitation demandee avant
+ * AW9523B_RELAIS_INTERVALLE_MIN_MS apres le dernier changement du meme relais (refus_intervalle leve, bus non touche, l'appelant reessaie plus tard).
+ * Une demande qui ne change pas l'etat reussit sans ecriture ; une coupure n'est jamais refusee pour l'intervalle. */
 bool aw9523b_relais(aw9523b_t *a, int num, bool actif);
 /* Etat commande du relais num (d'apres le miroir) ; false aussi si num est invalide ou la puce non prete. */
 bool aw9523b_relais_actif(const aw9523b_t *a, int num);

@@ -14,6 +14,7 @@
 #include "freertos/task.h"
 #include "banc_cmd.h"
 #include "aw9523b.h"
+#include "config_aw9523b.h"
 #include "chariot_esp.h"
 #include "servo_esp.h"
 #include "tache_mesures.h"
@@ -44,6 +45,9 @@ static void aide(void)
            "  mode N               SET_MODE comme le CM5 : 1 normal, 2 vidage, 3 maintenance (Ack dans le journal)\n"
            "  essai ACT VAL MS     TEST_ACTUATOR comme le CM5, AVEC les regles de securite (maintenance requise) : ACT 1 chariot (VAL = mm relatifs), 2 servo (VAL = deg),\n"
            "                       3 / 4 verins (VAL 1, -1 ou 0 = arret) ; MS = duree (1 a 5000) ; Ack dans le journal ; arret d'un verin : essai 3 0 0\n"
+           "  led R V B            SET_LED comme le CM5 : LED RGB du StamPLC, composants 0 a 255 (128 et plus allume le canal) ; 0 0 0 eteint ; urgence = rouge, CM5 muet = magenta\n"
+           "  abort                ABORT_CYCLE comme le CM5 : arrete l'essai ou le cycle en cours (Ack dans le journal)\n"
+           "  urgence              EMERGENCY_STOP comme le CM5 (verrou d'urgence) ; reprise : CLEAR_EMERGENCY (refuse si non rearme : redemarrer)\n"
            "  cm5 1|0              simule les heartbeats du CM5 (sans cela : « hors service » 120 s apres le demarrage, commandes refusees)\n"
            "  arreter              arrete le chariot (et le homing)\n"
            "  homing               recherche de l'origine avec le M18\n"
@@ -63,6 +67,7 @@ static void afficher_energie(const mesures_t *m)
     const bool recente = ina226_recente(&m->energie, (uint32_t)(esp_timer_get_time() / 1000));
     if (recente && m->energie.tension_valide) printf("batterie (INA226) : %.2f V", (double)m->energie.tension_v); else printf("batterie (INA226) : invalide");
     if (recente && m->energie.courant_valide) printf(", courant %.3f A\n", (double)m->energie.courant_a); else printf(", courant invalide (shunt non renseigne ou lecture impossible)\n");
+    if (lm75b_recente(&m->carte, (uint32_t)(esp_timer_get_time() / 1000)) && m->carte.valide) printf("carte (LM75B) : %.1f C\n", (double)m->carte.temperature_c); else printf("carte (LM75B) : invalide\n");
 }
 
 static void afficher_etat(void)
@@ -112,7 +117,11 @@ static void executer(const banc_cmd_t *c)
         }
         break; }
     case BANC_RELAIS:
-        printf(aw9523b_relais(aw9523b_global(), c->a, c->b != 0) ? "relais DO%d = %d\n" : "relais DO%d : ecriture IMPOSSIBLE (AW9523B muette ou bus en defaut)\n", (int)c->a, (int)c->b);
+        { const bool ok = aw9523b_relais(aw9523b_global(), c->a, c->b != 0);
+        if (ok) printf("relais DO%d = %d\n", (int)c->a, (int)c->b);
+        else if (aw9523b_global()->refus_intervalle) printf("relais DO%d : REFUSE, intervalle minimum entre deux commutations non ecoule (%u ms), reessayer\n", (int)c->a, (unsigned)AW9523B_RELAIS_INTERVALLE_MIN_MS);
+        else printf("relais DO%d : ecriture IMPOSSIBLE (AW9523B muette ou bus en defaut)\n", (int)c->a);
+    }
         break;
     case BANC_ZERO: printf(chariot_esp_zero() ? "origine = position actuelle\n" : "refuse : mouvement ou homing en cours\n"); break;
     case BANC_DEPLACER: printf(chariot_esp_deplacer(c->a) ? "deplacement vers %d mm\n" : "refuse (homing en cours ou pilote absent) : %d mm\n", (int)c->a); break;
@@ -135,6 +144,10 @@ static void executer(const banc_cmd_t *c)
     case BANC_SERVO: servo_op_aller((int)c->a); printf("servo a %d deg\n", (int)c->a); break;
     case BANC_ESSAI: printf(tache_logique_console_essai((int)c->a, c->b, (uint32_t)c->c) ? "essai %d %d %d ms transmis a la logique : voir « console : Ack » dans le journal, puis etat\n" : "file de la logique pleine : recommencer\n", (int)c->a, (int)c->b, (int)c->c); break;
     case BANC_MODE: printf(tache_logique_console_mode((int)c->a) ? "mode %d transmis a la logique : voir « console : Ack » dans le journal\n" : "file de la logique pleine : recommencer\n", (int)c->a); break;
+    case BANC_LED: printf(tache_logique_console_led((int)c->a, (int)c->b, (int)c->c) ? "SET_LED %d %d %d transmis : voir « console : Ack » dans le journal\n" : "file de la logique pleine : reessayer\n", (int)c->a, (int)c->b, (int)c->c); break;
+    case BANC_ABORT: printf(tache_logique_console_abort() ? "ABORT_CYCLE transmis : voir « console : Ack » dans le journal\n" : "file de la logique pleine : reessayer\n"); break;
+    case BANC_URGENCE: printf(tache_logique_console_urgence() ? "EMERGENCY_STOP transmis : voir « console : Ack » dans le journal\n" : "file de la logique pleine : reessayer\n"); break;
+    case BANC_REPRISE: printf(tache_logique_console_reprise() ? "CLEAR_EMERGENCY transmis : voir « console : Ack » dans le journal\n" : "file de la logique pleine : reessayer\n"); break;
     case BANC_CM5: tache_logique_console_cm5(c->a != 0); printf(c->a ? "heartbeats du CM5 SIMULES (securite de liaison contournee)\n" : "simulation du CM5 arretee\n"); break;
     case BANC_ARRETER: chariot_op_arreter(); printf("chariot arrete\n"); break;
     case BANC_HOMING: printf(chariot_esp_homing() ? "homing lance : tapez etat pour le suivre\n" : "homing impossible (M18 illisible ou pilote absent)\n"); break;

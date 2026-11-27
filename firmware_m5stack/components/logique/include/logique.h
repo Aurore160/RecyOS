@@ -4,6 +4,7 @@
 #include "securite.h"
 #include "tri.h"
 #include "essai.h"
+#include "led_etat.h"
 
 /* Coeur de la logique du StamPLC : relie le module de securite (securite/), la sequence de tri (tri.c)
  * et un sequenceur de compactage minimal aux actionneurs, par des fonctions injectees (logique_ops_t).
@@ -45,6 +46,9 @@ typedef struct {
      * borne = true quand le chariot est reference (cible dans la course), false sinon. Rend false si refuse (rien ne bouge). NULL = essai du chariot refuse (INVALID).
      * Champ ajoute en dernier : les initialisations positionnelles existantes restent valides. */
     bool (*chariot_deplacer_relatif)(int32_t delta_mm, uint32_t vitesse_mm_s, bool borne);
+    /* --- LED RGB interne du StamPLC (SET_LED) : trois canaux tout-ou-rien, rend false si l'ecriture echoue (re-essayee au pas suivant). NULL = SET_LED refusee (INVALID).
+     * Champ ajoute en dernier. --- */
+    bool (*appliquer_led)(bool rouge, bool vert, bool bleu);
 } logique_ops_t;                                    /* Un pointeur NULL = fonction non branchee (sans effet). */
 
 typedef enum { COMPACTAGE_REPOS = 0, COMPACTAGE_SORTIE, COMPACTAGE_PAUSE, COMPACTAGE_RENTREE } compactage_etat_t;
@@ -70,6 +74,7 @@ typedef struct {
     uint32_t evt_logique;                                   /* LOGIQUE_EVT_* en attente de publication */
 
     essai_t essai;                  /* essai de maintenance en cours (TEST_ACTUATOR) : ESSAI_AUCUN au repos */
+    led_etat_t led;                 /* couleur demandee par le CM5 (SET_LED) et dernier niveau ecrit */
 
     bool homing_en_cours;
     bool hb_cm5_recu;               /* au moins un heartbeat CM5 depuis le dernier pas */

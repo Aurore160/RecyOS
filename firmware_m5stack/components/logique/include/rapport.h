@@ -10,6 +10,8 @@
 #define RAPPORT_NB_BACS 3                       /* indice 0 plastique, 1 papier, 2 non recyclable (= Bac - 1) */
 
 /* fault_flags [PROPOSITION : la decision P10 n'a pas encore fixe les bits] */
+#define RAPPORT_DEFAUT_ENERGIE (1u << 1)        /* INA226 (tension, courant) muet ou valeur perimee, 10 s apres le demarrage */
+#define RAPPORT_DEFAUT_CARTE (1u << 2)          /* LM75B (temperature de la carte) muet ou valeur perimee, 10 s apres le demarrage */
 #define RAPPORT_DEFAUT_I2C   (1u << 0)          /* bus I2C en defaut (3 operations de suite en echec) : l'etat des relais et des DI est inconnu */
 
 typedef struct {

@@ -1,5 +1,6 @@
 /* Test PC de aw9523b.c : puce simulee (registres), initialisation, relais bit par bit, DI, pannes. */
 #include <stdio.h>
+#include <stddef.h>
 #include <string.h>
 #include "aw9523b.h"
 #include "config_aw9523b.h"
@@ -17,9 +18,13 @@ static bool ecrire(uint8_t r, uint8_t v) {
 }
 static bool lire(uint8_t r, uint8_t *v) { if (!bus_ok || !puce_presente) return false; *v = reg[r]; return true; }
 static void verr_f(void) { verr++; } static void deverr_f(void) { deverr++; }
-static const aw9523b_ops_t OPS = { ecrire, lire, verr_f, deverr_f };
+static const aw9523b_ops_t OPS = { ecrire, lire, verr_f, deverr_f, NULL };
 static aw9523b_t A;
 static void neuf(void) { id_puce = 0x23; memset(reg, 0xAA, sizeof reg); reg[AW9523B_REG_ID] = 0x23; bus_ok = puce_presente = true; verr = deverr = n_ecr = n_ordre = 0; }
+
+static uint32_t horloge;
+static uint32_t f_horloge(void) { return horloge; }
+static const aw9523b_ops_t OPS_H = { ecrire, lire, verr_f, deverr_f, f_horloge };
 
 int main(void) {
     /* 1. initialisation : reset, relais au repos AVANT la direction, ports configures */
@@ -70,6 +75,28 @@ int main(void) {
     neuf(); id_puce = 0x55;                                                     /* une autre puce repond a 0x59 */
     CHECK(!aw9523b_init(&A, &OPS) && !A.pret && !aw9523b_relais(&A, 2, true));
     CHECK(aw9523b_global() != NULL && !aw9523b_relais(aw9523b_global(), 1, true));   /* instance globale non initialisee */
+
+    /* 10. intervalle minimum entre deux commutations (avec horloge) : seule l'excitation est retardee, la coupure ne l'est jamais */
+    neuf(); horloge = 10000; CHECK(aw9523b_init(&A, &OPS_H));
+    const uint32_t imin = AW9523B_RELAIS_INTERVALLE_MIN_MS;
+    if (imin > 0) {
+        CHECK(aw9523b_relais(&A, 2, true) && aw9523b_relais_actif(&A, 2) && !A.refus_intervalle);   /* premiere excitation : jamais refusee */
+        horloge += 10; CHECK(aw9523b_relais(&A, 2, false) && !aw9523b_relais_actif(&A, 2));        /* coupure immediate, meme 10 ms apres */
+        horloge += 10; n_ecr = 0;
+        CHECK(!aw9523b_relais(&A, 2, true) && A.refus_intervalle && !aw9523b_relais_actif(&A, 2) && n_ecr == 0);  /* re-excitation trop proche : refusee, bus non touche */
+        CHECK(!A.defaut_bus);
+        CHECK(aw9523b_relais(&A, 3, true) && !A.refus_intervalle);                                  /* un autre relais n'est pas concerne */
+        horloge += imin - 11; CHECK(!aw9523b_relais(&A, 2, true) && A.refus_intervalle);           /* une ms trop tot : l intervalle compte depuis la COUPURE (dernier changement) */
+        horloge += 1; CHECK(aw9523b_relais(&A, 2, true) && !A.refus_intervalle && aw9523b_relais_actif(&A, 2));  /* delai ecoule */
+        n_ecr = 0; horloge += 1; CHECK(aw9523b_relais(&A, 2, true) && n_ecr == 0);                  /* meme etat : succes sans ecriture ni nouvelle date */
+        horloge += 1; CHECK(aw9523b_relais(&A, 2, false));                                          /* la coupure passe toujours */
+        bus_ok = false; horloge += imin; CHECK(!aw9523b_relais(&A, 2, true) && A.defaut_bus && !A.refus_intervalle);   /* echec du bus : pas confondu avec l'intervalle */
+        bus_ok = true; horloge += 1; CHECK(aw9523b_relais(&A, 2, true));                           /* l'echec n'a pas daté un changement */
+        horloge = 0xFFFFFF00u; CHECK(aw9523b_relais(&A, 4, true)); CHECK(aw9523b_relais(&A, 4, false));
+        horloge = 0x000000FFu + 0x100u - 0x100u; CHECK(!aw9523b_relais(&A, 4, true) && A.refus_intervalle);     /* rattrapage de l'horloge 32 bits */
+        horloge = 0x00000FFFu; CHECK(aw9523b_relais(&A, 4, true));
+    }
+    neuf(); CHECK(aw9523b_init(&A, &OPS)); CHECK(aw9523b_relais(&A, 1, true) && aw9523b_relais(&A, 1, false) && aw9523b_relais(&A, 1, true));   /* sans horloge : pas de limite */
 
     printf("test_aw9523b %s (%d verifications)\n", fails ? "ECHEC" : "OK", checks);
     return fails ? 1 : 0;

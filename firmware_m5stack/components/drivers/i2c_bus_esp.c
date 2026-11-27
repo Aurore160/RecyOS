@@ -5,6 +5,7 @@
 #include "driver/i2c_master.h"
 #include "esp_log.h"
 #include "esp_rom_sys.h"
+#include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/semphr.h"
 #include "freertos/task.h"
@@ -137,5 +138,6 @@ static bool aw_lire_reg(uint8_t reg, uint8_t *valeur) { return i2c_bus_ecrire(&s
 static void aw_verrouiller(void)   { xSemaphoreTake(s_verrou_aw, portMAX_DELAY); }
 static void aw_deverrouiller(void) { xSemaphoreGive(s_verrou_aw); }
 
-static const aw9523b_ops_t AW_OPS = { aw_ecrire_reg, aw_lire_reg, aw_verrouiller, aw_deverrouiller };
+static uint32_t aw_maintenant_ms(void) { return (uint32_t)(esp_timer_get_time() / 1000); }
+static const aw9523b_ops_t AW_OPS = { aw_ecrire_reg, aw_lire_reg, aw_verrouiller, aw_deverrouiller, aw_maintenant_ms };
 const aw9523b_ops_t *i2c_bus_esp_aw9523b_ops(void) { return &AW_OPS; }

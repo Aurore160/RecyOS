@@ -17,6 +17,8 @@
 #include "chariot_esp.h"
 #include "servo_esp.h"
 #include "lcd_esp.h"
+#include "led_esp.h"
+#include "config_led.h"
 #include "rtc_esp.h"
 #include "ota_esp.h"
 #include "config_banc.h"
@@ -93,7 +95,7 @@ static bool op_charge(bool actif)     { return aw9523b_relais(aw9523b_global(), 
 /* READ_SENSORS : reponse immediate depuis les dernieres valeurs (pas de mesure neuve) ; le rapport part juste apres l'Ack. */
 static sec_ack_t op_commande_autre(const logique_cmd_t *c)
 {
-    if (c->base.type != SEC_CMD_READ_SENSORS) return SEC_ACK_INVALID;      /* SET_LED : pas encore implementee (TEST_ACTUATOR est traitee dans logique.c) */
+    if (c->base.type != SEC_CMD_READ_SENSORS) return SEC_ACK_INVALID;      /* SET_LED et TEST_ACTUATOR sont traitees dans logique.c */
     const uint32_t now = maintenant_ms();
     if (s_read_sensors_vu && (uint32_t)(now - s_t_read_sensors_ms) < READ_SENSORS_MIN_MS) return SEC_ACK_BUSY;
     s_read_sensors_vu = true; s_t_read_sensors_ms = now; s_rapport_demande = true;
@@ -107,6 +109,7 @@ static const logique_ops_t OPS = {
     .chariot_deplacer = chariot_op_deplacer, .chariot_arreter = chariot_op_arreter, .chariot_arrive = chariot_op_arrive, .servo_aller = servo_op_aller, .homing_lancer = chariot_op_homing_lancer,
     .eclairage = op_eclairage, .charge_usb = op_charge, .di1_circuit_ferme = NULL,   /* DI1 ignoree tant que le bouton d'urgence est absent (SEC_BOUTON_URGENCE_PRESENT = 0) */
     .publier_evenements = publier_evenements, .commande_autre = op_commande_autre,
+    .appliquer_led = led_esp_appliquer,                          /* SET_LED + couleurs imposees (urgence, CM5 muet) : LED RGB du StamPLC (PI4IOE5V6408) */
     .chariot_deplacer_relatif = chariot_op_deplacer_relatif,     /* TEST_ACTUATOR chariot (26/11) ; essais des verins : INVALID tant que appliquer_verins = NULL */
 };
 
@@ -245,5 +248,24 @@ bool tache_logique_console_mode(int mode)
     c.params.set_mode.mode = (recystation_comm_OperatingMode)mode;
     return console_envoyer(&c);
 }
+bool tache_logique_console_led(int rouge, int vert, int bleu)
+{
+    recystation_comm_Command c = recystation_comm_Command_init_zero;
+    c.type = recystation_comm_CommandType_CMD_SET_LED;
+    c.which_params = recystation_comm_Command_set_led_tag;
+    c.params.set_led.led_id = (uint32_t)LED_ID_VALIDE;
+    c.params.set_led.red = (uint32_t)rouge; c.params.set_led.green = (uint32_t)vert; c.params.set_led.blue = (uint32_t)bleu;
+    return console_envoyer(&c);
+}
+static bool console_sans_parametre(recystation_comm_CommandType type, pb_size_t tag)
+{
+    recystation_comm_Command c = recystation_comm_Command_init_zero;
+    c.type = type;
+    c.which_params = tag;                       /* message vide du bon type : meme verification que pour une trame du CM5 */
+    return console_envoyer(&c);
+}
+bool tache_logique_console_abort(void) { return console_sans_parametre(recystation_comm_CommandType_CMD_ABORT_CYCLE, recystation_comm_Command_abort_cycle_tag); }
+bool tache_logique_console_urgence(void) { return console_sans_parametre(recystation_comm_CommandType_CMD_EMERGENCY_STOP, recystation_comm_Command_emergency_stop_tag); }
+bool tache_logique_console_reprise(void) { return console_sans_parametre(recystation_comm_CommandType_CMD_CLEAR_EMERGENCY, recystation_comm_Command_clear_emergency_tag); }
 void tache_logique_console_cm5(bool vivant) { s_cm5_simule = vivant; }
 #endif

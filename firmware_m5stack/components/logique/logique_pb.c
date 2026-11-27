@@ -22,6 +22,7 @@ bool logique_pb_vers_cmd(const recystation_comm_Command *c, logique_cmd_t *out, 
     case T(CMD_SET_CHARGE_PORT):  attendu = P(set_charge_port);
         r.base.param = (int)c->params.set_charge_port.port_id; r.valeur = c->params.set_charge_port.enabled ? 1 : 0; break;
     case T(CMD_SET_LED):          attendu = P(set_led);
+        if (c->params.set_led.red > 255u || c->params.set_led.green > 255u || c->params.set_led.blue > 255u) return false;   /* composant hors 0..255 : jamais tronque en silence */
         r.base.param = (int)c->params.set_led.led_id;
         r.valeur = (int32_t)(((c->params.set_led.red & 0xFFu) << 16) | ((c->params.set_led.green & 0xFFu) << 8) | (c->params.set_led.blue & 0xFFu)); break;
     case T(CMD_SET_TIME):         attendu = P(set_time); if (epoch_s) *epoch_s = c->params.set_time.epoch_seconds_utc; break;
