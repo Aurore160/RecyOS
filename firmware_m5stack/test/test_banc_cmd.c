@@ -44,6 +44,10 @@ int main(void)
     { banc_cmd_t c = banc_analyser("led 255 0 128"); CHECK(c.type == BANC_LED && c.a == 255 && c.b == 0 && c.c == 128); }
     T("led 0 0 0", BANC_LED); T("led 255 255 255", BANC_LED);
     T("led 256 0 0", BANC_ARGUMENT); T("led 0 -1 0", BANC_ARGUMENT); T("led 0 0", BANC_ARGUMENT); T("led", BANC_ARGUMENT); T("led 1 2 3 4", BANC_ARGUMENT); T("led a b c", BANC_ARGUMENT);
+    { banc_cmd_t c = banc_analyser("verin 1 1"); CHECK(c.type == BANC_VERIN && c.a == 1 && c.b == 1); }
+    { banc_cmd_t c = banc_analyser("verin 2 -1"); CHECK(c.type == BANC_VERIN && c.a == 2 && c.b == -1); }
+    { banc_cmd_t c = banc_analyser("verin 2 0"); CHECK(c.type == BANC_VERIN && c.a == 2 && c.b == 0); }
+    T("verin 0 1", BANC_ARGUMENT); T("verin 3 1", BANC_ARGUMENT); T("verin 1 2", BANC_ARGUMENT); T("verin 1", BANC_ARGUMENT); T("verin", BANC_ARGUMENT); T("verin 1 1 1", BANC_ARGUMENT); T("verin a b", BANC_ARGUMENT);
     T("abort", BANC_ABORT); T("urgence", BANC_URGENCE); T("reprise", BANC_REPRISE);
     T("abort 1", BANC_ARGUMENT); T("urgence 0", BANC_ARGUMENT); T("reprise x", BANC_ARGUMENT);
     T("cm5 2", BANC_ARGUMENT); T("cm5", BANC_ARGUMENT); T("cm5 1 1", BANC_ARGUMENT);

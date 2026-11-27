@@ -45,6 +45,7 @@ static void aide(void)
            "  mode N               SET_MODE comme le CM5 : 1 normal, 2 vidage, 3 maintenance (Ack dans le journal)\n"
            "  essai ACT VAL MS     TEST_ACTUATOR comme le CM5, AVEC les regles de securite (maintenance requise) : ACT 1 chariot (VAL = mm relatifs), 2 servo (VAL = deg),\n"
            "                       3 / 4 verins (VAL 1, -1 ou 0 = arret) ; MS = duree (1 a 5000) ; Ack dans le journal ; arret d'un verin : essai 3 0 0\n"
+           "  verin N S            marche d'un verin SANS la limite de 5 s, pour mesurer sa course : N 1 plastique / 2 non recyclable, S 1 sens 1 (descendre) / -1 sens 2 (monter) / 0 arret ; maintenance requise ; a vide d'abord\n"
            "  led R V B            SET_LED comme le CM5 : LED RGB du StamPLC, composants 0 a 255 (128 et plus allume le canal) ; 0 0 0 eteint ; urgence = rouge, CM5 muet = magenta\n"
            "  abort                ABORT_CYCLE comme le CM5 : arrete l'essai ou le cycle en cours (Ack dans le journal)\n"
            "  urgence              EMERGENCY_STOP comme le CM5 (verrou d'urgence) ; reprise : CLEAR_EMERGENCY (refuse si non rearme : redemarrer)\n"
@@ -144,6 +145,7 @@ static void executer(const banc_cmd_t *c)
     case BANC_SERVO: servo_op_aller((int)c->a); printf("servo a %d deg\n", (int)c->a); break;
     case BANC_ESSAI: printf(tache_logique_console_essai((int)c->a, c->b, (uint32_t)c->c) ? "essai %d %d %d ms transmis a la logique : voir « console : Ack » dans le journal, puis etat\n" : "file de la logique pleine : recommencer\n", (int)c->a, (int)c->b, (int)c->c); break;
     case BANC_MODE: printf(tache_logique_console_mode((int)c->a) ? "mode %d transmis a la logique : voir « console : Ack » dans le journal\n" : "file de la logique pleine : recommencer\n", (int)c->a); break;
+    case BANC_VERIN: printf(tache_logique_console_verin((int)c->a, (int)c->b) ? "verin %d sens %d transmis (voir « console : » dans le journal ; arret : verin %d 0 ; limite de la garde : 60 s)\n" : "file de la logique pleine : reessayer\n", (int)c->a, (int)c->b, (int)c->a); break;
     case BANC_LED: printf(tache_logique_console_led((int)c->a, (int)c->b, (int)c->c) ? "SET_LED %d %d %d transmis : voir « console : Ack » dans le journal\n" : "file de la logique pleine : reessayer\n", (int)c->a, (int)c->b, (int)c->c); break;
     case BANC_ABORT: printf(tache_logique_console_abort() ? "ABORT_CYCLE transmis : voir « console : Ack » dans le journal\n" : "file de la logique pleine : reessayer\n"); break;
     case BANC_URGENCE: printf(tache_logique_console_urgence() ? "EMERGENCY_STOP transmis : voir « console : Ack » dans le journal\n" : "file de la logique pleine : reessayer\n"); break;

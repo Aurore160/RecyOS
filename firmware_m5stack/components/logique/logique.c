@@ -137,10 +137,10 @@ static void essai_pas(logique_t *l, uint32_t now)
     }
 }
 
-static sec_ack_t essai_demarrer(logique_t *l, int actionneur, int32_t valeur, uint32_t duree_ms, uint32_t now)
+static sec_ack_t essai_demarrer_ex(logique_t *l, int actionneur, int32_t valeur, uint32_t duree_ms, uint32_t now, bool verifier_parametres)
 {
     const logique_ops_t *o = l->ops;
-    if (!essai_parametres_valides(actionneur, valeur, duree_ms)) return SEC_ACK_INVALID;          /* T-A1 a T-A3, T-A6 */
+    if (verifier_parametres && !essai_parametres_valides(actionneur, valeur, duree_ms)) return SEC_ACK_INVALID;          /* T-A1 a T-A3, T-A6 */
 
     const bool verin = (actionneur == ESSAI_ACT_VERIN_PLASTIQUE || actionneur == ESSAI_ACT_VERIN_NON_RECYCLABLE);
     const int v = (actionneur == ESSAI_ACT_VERIN_PLASTIQUE) ? SEC_VERIN_PLASTIQUE : SEC_VERIN_NON_RECYCLABLE;
@@ -148,6 +148,7 @@ static sec_ack_t essai_demarrer(logique_t *l, int actionneur, int32_t valeur, ui
     if (actionneur == ESSAI_ACT_CHARIOT && !(o && o->chariot_deplacer_relatif)) return SEC_ACK_INVALID;
     if (actionneur == ESSAI_ACT_SERVO && !(o && o->servo_aller)) return SEC_ACK_INVALID;
     if (verin && !(o && o->appliquer_verins)) return SEC_ACK_INVALID;
+    if (verin && valeur != 0 && o->verins_disponibles && !o->verins_disponibles()) return SEC_ACK_INVALID;   /* PCF8574T muet : rien ne bougerait, refus honnete (l'arret reste accepte) */
 
     if (verin && valeur == 0) {                         /* arret : passe toujours, meme pendant un essai (T-A8, T-A10) */
         if (l->essai.type == ESSAI_VERIN && l->essai.verin == v) essai_arreter(l, now);
@@ -179,6 +180,20 @@ static sec_ack_t essai_demarrer(logique_t *l, int actionneur, int32_t valeur, ui
     }
     l->sec->cycle_actif = true;                         /* evite qu'une 2e commande passe avant le prochain pas */
     return SEC_ACK_OK;
+}
+
+static sec_ack_t essai_demarrer(logique_t *l, int actionneur, int32_t valeur, uint32_t duree_ms, uint32_t now)
+{
+    return essai_demarrer_ex(l, actionneur, valeur, duree_ms, now, true);
+}
+
+sec_ack_t logique_banc_verin(logique_t *l, int verin, verin_sens_t sens, uint32_t now_ms)
+{
+    if ((verin != SEC_VERIN_PLASTIQUE && verin != SEC_VERIN_NON_RECYCLABLE) || (sens != VERIN_SENS_1 && sens != VERIN_SENS_2)) return SEC_ACK_INVALID;
+    const int actionneur = (verin == SEC_VERIN_PLASTIQUE) ? ESSAI_ACT_VERIN_PLASTIQUE : ESSAI_ACT_VERIN_NON_RECYCLABLE;
+    const sec_ack_t ack = securite_evaluer(l->sec, &(sec_commande_t){ SEC_CMD_TEST_ACTUATOR, actionneur }, now_ms);   /* memes regles que l'essai : MAINTENANCE, pas d'urgence */
+    if (ack != SEC_ACK_OK) return ack;
+    return essai_demarrer_ex(l, actionneur, sens == VERIN_SENS_1 ? 1 : -1, SEC_VERIN_MARCHE_MAX_MS, now_ms, false);     /* duree de la garde : la marche s'arrete a l'arret demande ou a la limite */
 }
 
 static sec_ack_t ack_tri(tri_resultat_t r) {

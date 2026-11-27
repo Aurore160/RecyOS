@@ -49,6 +49,8 @@ typedef struct {
     /* --- LED RGB interne du StamPLC (SET_LED) : trois canaux tout-ou-rien, rend false si l'ecriture echoue (re-essayee au pas suivant). NULL = SET_LED refusee (INVALID).
      * Champ ajoute en dernier. --- */
     bool (*appliquer_led)(bool rouge, bool vert, bool bleu);
+    /* --- verins : le pilote de relais est-il pret (PCF8574T present) ? Faux : les essais de verin sont refuses (INVALID). NULL = toujours pret. Champ ajoute en dernier. --- */
+    bool (*verins_disponibles)(void);
 } logique_ops_t;                                    /* Un pointeur NULL = fonction non branchee (sans effet). */
 
 typedef enum { COMPACTAGE_REPOS = 0, COMPACTAGE_SORTIE, COMPACTAGE_PAUSE, COMPACTAGE_RENTREE } compactage_etat_t;
@@ -99,6 +101,10 @@ void logique_init(logique_t *l, const logique_ops_t *ops, securite_t *sec, uint3
 void logique_heartbeat_cm5_recu(logique_t *l);
 /* Une commande du CM5 : verifie (securite_evaluer), execute, rend le code de l'Ack. */
 sec_ack_t logique_commande(logique_t *l, const logique_cmd_t *c, uint32_t now_ms);
+/* BANC SEULEMENT (console, mesure de la course d'un verin) : marche d'un verin sans la limite de 5 s du contrat, jusqu'a l'arret demande (essai 3 0 0 / essai 4 0 0, abort,
+ * urgence) ou la limite de la garde (SEC_VERIN_MARCHE_MAX_MS). Memes regles que TEST_ACTUATOR (MAINTENANCE, pas d'urgence, un essai a la fois) et meme garde. verin = SEC_VERIN_PLASTIQUE
+ * ou SEC_VERIN_NON_RECYCLABLE. Jamais appelee par la liaison du CM5. */
+sec_ack_t logique_banc_verin(logique_t *l, int verin, verin_sens_t sens, uint32_t now_ms);
 /* A appeler toutes les SECURITE_PAS_PERIODE_MS (100 ms). */
 void logique_pas(logique_t *l, uint32_t now_ms);
 /* Le pilote a fini le homing (M18 vu) ou a echoue. */

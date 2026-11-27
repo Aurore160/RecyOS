@@ -35,14 +35,17 @@ static bool rel(int32_t d, uint32_t v, bool borne) { if (!f_rel_ok) return false
 static int n_led, led_r, led_v, led_b; static bool f_led_ok = true;
 static bool led_f(bool r, bool v, bool b) { n_led++; if (!f_led_ok) return false; led_r = r; led_v = v; led_b = b; return true; }
 
-static const logique_ops_t OPS = { reset_cm5, coupure, hs, verins, dep, arret, arrive, servo, home, lum, usb, di1, evt, autre, rel, led_f };
-static const logique_ops_t OPS_SANS = { reset_cm5, coupure, hs, NULL, dep, arret, arrive, NULL, home, lum, usb, di1, evt, autre, NULL, NULL };   /* verins, servo, essai du chariot et LED non branches */
+static bool f_vdisp = true;
+static bool vdisp(void) { return f_vdisp; }
+
+static const logique_ops_t OPS = { reset_cm5, coupure, hs, verins, dep, arret, arrive, servo, home, lum, usb, di1, evt, autre, rel, led_f, vdisp };
+static const logique_ops_t OPS_SANS = { reset_cm5, coupure, hs, NULL, dep, arret, arrive, NULL, home, lum, usb, di1, evt, autre, NULL, NULL, NULL };   /* verins, servo, essai du chariot et LED non branches */
 
 static securite_t S; static logique_t L; static uint32_t T;
 
 static void tout_zero(void) { f_lum = f_usb = false; n_lum = n_usb = 0; f_lum_ok = true; f_reset = f_coupure = f_hs = f_arrive = false; f_di1 = true; n_dep = n_arret = n_servo = n_home = n_verins = 0;
     last_servo = last_cible = -1; memset(f_sens, 0, sizeof f_sens); f_evt = 0; f_verins_ok = true; n_rel = 0; last_delta = last_rel_v = 0; last_rel_borne = false; f_rel_ok = true;
-    n_led = 0; led_r = led_v = led_b = -1; f_led_ok = true; }
+    n_led = 0; led_r = led_v = led_b = -1; f_led_ok = true; f_vdisp = true; }
 
 /* demarre avec un CM5 vivant et un chariot reference */
 static void depart(void) {
@@ -442,6 +445,30 @@ int main(void) {
     CHECK(f_hs && led_r == 1 && led_v == 0 && led_b == 1);                                /* magenta */
     depart(); L.ops = &OPS_SANS;
     CHECK(cmdv(SEC_CMD_SET_LED, LED_ID_VALIDE, 0x00FF00) == SEC_ACK_INVALID);             /* LED non branchee : INVALID */
+
+    /* 15. verins : pilote de relais absent (PCF8574T muet) : marche refusee, arret toujours accepte */
+    depart(); maintenance(); f_vdisp = false;
+    CHECK(essai(3, 1, 1000) == SEC_ACK_INVALID && essai(4, -1, 1000) == SEC_ACK_INVALID);
+    avance(200); CHECK(f_sens[0] == VERIN_ARRET && f_sens[1] == VERIN_ARRET);              /* rien n'a ete ordonne */
+    CHECK(essai(3, 0, 0) == SEC_ACK_OK);                                                    /* arret : toujours accepte */
+    f_vdisp = true; avance(100);
+    CHECK(essai(3, 1, 1000) == SEC_ACK_OK);                                                 /* pilote revenu (ou present) : marche acceptee */
+
+    /* 16. logique_banc_verin (console, mesure de la course) : sans la limite de 5 s, memes regles que TEST_ACTUATOR, arret par essai X 0 0, limite de la garde */
+    depart();
+    CHECK(logique_banc_verin(&L, SEC_VERIN_PLASTIQUE, VERIN_SENS_1, T) == SEC_ACK_REFUSED_MODE);        /* hors maintenance : refuse */
+    maintenance();
+    CHECK(logique_banc_verin(&L, 5, VERIN_SENS_1, T) == SEC_ACK_INVALID && logique_banc_verin(&L, SEC_VERIN_PLASTIQUE, VERIN_ARRET, T) == SEC_ACK_INVALID);
+    f_vdisp = false; CHECK(logique_banc_verin(&L, SEC_VERIN_PLASTIQUE, VERIN_SENS_1, T) == SEC_ACK_INVALID); f_vdisp = true;     /* pilote de relais absent */
+    CHECK(logique_banc_verin(&L, SEC_VERIN_PLASTIQUE, VERIN_SENS_1, T) == SEC_ACK_OK);
+    avance(20000); CHECK(f_sens[0] == VERIN_SENS_1 && f_sens[1] == VERIN_ARRET);                         /* bien au-dela de 5 s : toujours en marche */
+    CHECK(logique_banc_verin(&L, SEC_VERIN_NON_RECYCLABLE, VERIN_SENS_1, T) == SEC_ACK_BUSY);            /* un seul essai a la fois */
+    CHECK(essai(3, 0, 0) == SEC_ACK_OK); avance(100); CHECK(f_sens[0] == VERIN_ARRET);                    /* arret demande */
+    avance(500);
+    CHECK(logique_banc_verin(&L, SEC_VERIN_NON_RECYCLABLE, VERIN_SENS_2, T) == SEC_ACK_OK);              /* l'autre verin, sens 2 */
+    avance(SEC_VERIN_MARCHE_MAX_MS + 2000); CHECK(f_sens[1] == VERIN_ARRET && f_sens[0] == VERIN_ARRET);   /* limite de la garde : arret seul */
+    CHECK(cmd(SEC_CMD_EMERGENCY_STOP, 0) == SEC_ACK_OK);
+    CHECK(logique_banc_verin(&L, SEC_VERIN_PLASTIQUE, VERIN_SENS_1, T) == SEC_ACK_REFUSED_EMERGENCY);    /* urgence : refuse */
 
     printf("%d verifications, %d echecs\n", checks, fails);
     return fails ? 1 : 0;

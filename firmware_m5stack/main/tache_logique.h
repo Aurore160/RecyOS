@@ -14,6 +14,8 @@ bool tache_logique_console_essai(int actionneur, int32_t valeur, uint32_t duree_
 bool tache_logique_console_mode(int mode);
 /* ABORT_CYCLE / EMERGENCY_STOP / CLEAR_EMERGENCY comme le CM5 (pour tester les interruptions d'un essai sur la carte). */
 /* SET_LED comme le CM5 (led_id = LED_ID_VALIDE), composants 0 a 255. */
+/* Marche d'un verin sans la limite de 5 s (mesure de la course) : verin 1 ou 2, sens 1 / -1 ; sens 0 = arret. */
+bool tache_logique_console_verin(int verin, int sens);
 bool tache_logique_console_led(int rouge, int vert, int bleu);
 bool tache_logique_console_abort(void);
 bool tache_logique_console_urgence(void);

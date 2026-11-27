@@ -75,6 +75,9 @@ banc_cmd_t banc_analyser(const char *ligne)
     } else if (!strcmp(m0, "mode")) {
         c.type = BANC_MODE;
         if (nargs != 1 || mauvais || !entier(m1, 1, 3, &c.a)) c.type = BANC_ARGUMENT;
+    } else if (!strcmp(m0, "verin")) {
+        c.type = BANC_VERIN;                                  /* "verin N SENS" : N = 1 ou 2, SENS = 1, -1 ou 0 */
+        if (nargs != 2 || mauvais || !entier(m1, 1, 2, &c.a) || !entier(m2, -1, 1, &c.b)) c.type = BANC_ARGUMENT;
     } else if (!strcmp(m0, "led")) {
         c.type = BANC_LED;                                    /* "led ROUGE VERT BLEU" : les 3 composants sont obligatoires */
         if (nargs != 3 || mauvais || !entier(m1, 0, 255, &c.a) || !entier(m2, 0, 255, &c.b) || !entier(m3, 0, 255, &c.c)) c.type = BANC_ARGUMENT;

@@ -18,6 +18,8 @@
 #include "servo_esp.h"
 #include "lcd_esp.h"
 #include "led_esp.h"
+#include "pcf8574_miroir.h"
+#include "verins_relais.h"
 #include "config_led.h"
 #include "rtc_esp.h"
 #include "ota_esp.h"
@@ -36,7 +38,7 @@
 
 static const char *TAG = "logique";
 
-typedef struct { uint32_t id; recystation_comm_Command cmd; } msg_cmd_t;
+typedef struct { uint32_t id; recystation_comm_Command cmd; int8_t banc_verin; int8_t banc_sens; } msg_cmd_t;   /* banc_verin != 0 : marche longue d'un verin demandee par la console (1 ou 2), sens 1 ou -1 */
 
 static QueueHandle_t s_file;
 static volatile bool s_hb_cm5;              /* ecrit par la tache de reception, lu et efface par la tache logique */
@@ -102,21 +104,40 @@ static sec_ack_t op_commande_autre(const logique_cmd_t *c)
     return SEC_ACK_OK;
 }
 
-/* Pilotes de la logique. Pointeurs volontairement a NULL : coupure_puissance (DO4, contacteur absent, T14), appliquer_verins (table de verite des relais
- * et courses non decidees), di1_circuit_ferme (pas de bouton d'urgence dans le pilote). commande_autre ne traite que READ_SENSORS (voir Commandes_a_concevoir). */
+/* Verins : ordre de la garde -> octet de relais du PCF8574T (IN1 a IN4 = P4 a P7, actifs a 0), voir config_verins.h. Octet incoherent : tout est coupe et on rend false. */
+static bool op_appliquer_verins(const verin_sens_t sens[GARDE_NB_VERINS])
+{
+    if (!pcf8574_global()->pret) return true;        /* PCF8574T absent : pas de relais a commander (les essais de verin sont refuses) ; surtout pas d'acces au bus toutes les 100 ms */
+    uint8_t octet = 0;
+    const bool coherent = verins_relais_octet(sens, &octet);     /* octet = repos si incoherent */
+    const bool ecrit = pcf8574_ecrire_relais(pcf8574_global(), octet);
+    return coherent && ecrit;
+}
+static bool op_verins_disponibles(void) { return pcf8574_global()->pret; }
+
+/* Pilotes de la logique. Pointeurs volontairement a NULL : coupure_puissance (DO4, contacteur absent, T14), di1_circuit_ferme (pas de bouton d'urgence dans le pilote). commande_autre ne traite que READ_SENSORS (voir Commandes_a_concevoir). */
 static const logique_ops_t OPS = {
-    .reset_cm5 = reset_cm5_appliquer, .coupure_puissance = NULL,   /* DO4 : contacteur absent du pilote (T14), jamais commande */ .afficher_hors_service = lcd_esp_afficher_hors_service, .appliquer_verins = NULL,
+    .reset_cm5 = reset_cm5_appliquer, .coupure_puissance = NULL,   /* DO4 : contacteur absent du pilote (T14), jamais commande */ .afficher_hors_service = lcd_esp_afficher_hors_service,
     .chariot_deplacer = chariot_op_deplacer, .chariot_arreter = chariot_op_arreter, .chariot_arrive = chariot_op_arrive, .servo_aller = servo_op_aller, .homing_lancer = chariot_op_homing_lancer,
     .eclairage = op_eclairage, .charge_usb = op_charge, .di1_circuit_ferme = NULL,   /* DI1 ignoree tant que le bouton d'urgence est absent (SEC_BOUTON_URGENCE_PRESENT = 0) */
     .publier_evenements = publier_evenements, .commande_autre = op_commande_autre,
+    .appliquer_verins = op_appliquer_verins, .verins_disponibles = op_verins_disponibles,   /* relais des verins (PCF8574T), table du 27/11 : a verifier au banc, a vide */
     .appliquer_led = led_esp_appliquer,                          /* SET_LED + couleurs imposees (urgence, CM5 muet) : LED RGB du StamPLC (PI4IOE5V6408) */
-    .chariot_deplacer_relatif = chariot_op_deplacer_relatif,     /* TEST_ACTUATOR chariot (26/11) ; essais des verins : INVALID tant que appliquer_verins = NULL */
+    .chariot_deplacer_relatif = chariot_op_deplacer_relatif,     /* TEST_ACTUATOR chariot (26/11) ; essais des verins : relais PCF8574T (27/11) */
 };
 
 static uint32_t maintenant_ms(void) { return (uint32_t)(esp_timer_get_time() / 1000); }
 
 static void traiter(const msg_cmd_t *m)
 {
+#if RECYSTATION_BANC_CONSOLE
+    if (m->banc_verin != 0) {                       /* console : marche d'un verin sans la limite de 5 s (mesure de la course) */
+        const sec_ack_t a = logique_banc_verin(&s_logique, m->banc_verin == 1 ? SEC_VERIN_PLASTIQUE : SEC_VERIN_NON_RECYCLABLE, m->banc_sens > 0 ? VERIN_SENS_1 : VERIN_SENS_2, maintenant_ms());
+        ESP_LOGI(TAG, "console : marche du verin %d, sens %d -> ack %d (arret : essai %d 0 0)", (int)m->banc_verin, (int)m->banc_sens, (int)a, 2 + (int)m->banc_verin);
+        repondre(m->id, logique_pb_ack(a));
+        return;
+    }
+#endif
     logique_cmd_t c; uint64_t epoch = 0;
     if (!logique_pb_vers_cmd(&m->cmd, &c, &epoch)) { ESP_LOGW(TAG, "commande type=%d incoherente -> ACK_INVALID", (int)m->cmd.type); repondre(m->id, recystation_comm_AckStatus_ACK_INVALID); return; }
     if (c.base.type == SEC_CMD_SET_TIME) {          /* envoye par le CM5 a chaque demarrage de liaison : garde en RAM puis ecrit dans la RTC [PROPOSITION] */
@@ -247,6 +268,12 @@ bool tache_logique_console_mode(int mode)
     c.which_params = recystation_comm_Command_set_mode_tag;
     c.params.set_mode.mode = (recystation_comm_OperatingMode)mode;
     return console_envoyer(&c);
+}
+bool tache_logique_console_verin(int verin, int sens)
+{
+    if (sens == 0) return tache_logique_console_essai(2 + verin, 0, 0);          /* arret : l'essai d'arret habituel (passe toujours) */
+    msg_cmd_t m = { .id = ID_CONSOLE, .banc_verin = (int8_t)verin, .banc_sens = (int8_t)sens };
+    return xQueueSend(s_file, &m, 0) == pdTRUE;
 }
 bool tache_logique_console_led(int rouge, int vert, int bleu)
 {
