@@ -69,7 +69,7 @@
                                                  * rentree 57,6 s jusqu'a la butee de rentree. 350 mm ne tient pas dans le budget de 120 s / 20 min (60 s + 66 s). Pour 500 mm : mettre 86000 (meme plan tant que le budget ne change pas). */
 #endif
 #ifndef SEC_VERIN_COURSE_NON_RECYCLABLE_MS
-#define SEC_VERIN_COURSE_NON_RECYCLABLE_MS 0UL  /* [A MESURER] idem */
+#define SEC_VERIN_COURSE_NON_RECYCLABLE_MS 60000UL /* [MESURE CTO 30/11] sortie : 60 s = 35 cm (~5,8 mm/s) ; rentree : 60 s = 33 cm seulement (~5,5 mm/s, 2 cm restaient dehors). Meme course utile que le plastique : 350 mm = 60 s, plan PARTIEL (sortie 52,4 s ~305 mm, rentree 57,6 s ~317 mm : marge de rentree etroite, ~4 %, a verifier au cycle complet) */
 #endif
 #ifndef SEC_VERIN_COURSE_MAX_MS
 #define SEC_VERIN_COURSE_MAX_MS     300000UL    /* [PROPOSITION] une course mesuree au-dela de 5 min est refusee (erreur de saisie probable) */
