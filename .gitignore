@@ -10,3 +10,8 @@ venv/
 
 # Fichiers temporaires
 *.log
+
+# Projets de banc (compilations ESP-IDF generees)
+banc_test/*/build/
+banc_test/*/sdkconfig
+banc_test/*/sdkconfig.old
