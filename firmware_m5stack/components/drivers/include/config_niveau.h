@@ -13,7 +13,13 @@
 #define NIVEAU_HISTORIQUE           5       /* mediane glissante sur les derniers cycles valides */
 #define NIVEAU_TEMP_DEFAUT_C        25.0f   /* si la temperature du BME680 est indisponible */
 
-/* Plage de distance acceptee (JSN-SR04T : zone aveugle d'environ 20 cm, portee utile ~ 5 m) */
+/* Cadence (point P-B du 23/11 : 3 bacs x 3 mesures ne tiennent pas dans 500 ms avec une pause entre mesures).
+ * On mesure UN bac par periode, a tour de role : chaque bac est donc mis a jour toutes les 3 periodes (1,5 s)
+ * et la mediane glissante sur 5 cycles lisse sur environ 7,5 s (spec CM5 v0.6 : 2,5 s, a corriger en v0.7). */
+#define NIVEAU_PERIODE_CYCLE_MS     500     /* [PROPOSITION] un bac par periode ; OUVERT : cadence a confirmer au banc */
+#define NIVEAU_PAUSE_MESURE_MS      60      /* [SUPPOSE, non verifie : 60 ms : mapping v1.11 (F, D9), fiche non relue] pause entre deux mesures du meme capteur */
+
+/* Plage de distance acceptee. ATTENTION (23/11) : la fiche du JSN-SR04M-2 reçu donne 600 mm de portee maximale (zone aveugle 20 cm) : NIVEAU_DIST_MAX_MM et le bac "vide" a 900 mm ci-dessous sont des valeurs de la serie SR04T (portee ~ 5 m) et ne sont pas mesurables avec ce capteur. OUVERT : distance de montage ou capteur plus long. */
 #define NIVEAU_DIST_MIN_MM          200
 #define NIVEAU_DIST_MAX_MM          5000
 

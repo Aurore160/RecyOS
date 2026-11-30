@@ -32,6 +32,15 @@ static int32_t mediane(const int32_t *v, int n)
     return (n % 2) ? t[n / 2] : (t[n / 2 - 1] + t[n / 2]) / 2;
 }
 
+int niveau_bac_suivant(int *curseur)
+{
+    if (curseur == 0) return 0;
+    if (*curseur < 0 || *curseur >= CAPTEUR_NIVEAU_NB_BACS) *curseur = 0;
+    int i = *curseur;
+    *curseur = (i + 1) % CAPTEUR_NIVEAU_NB_BACS;
+    return i;
+}
+
 niveau_resultat_t niveau_cycle(niveau_bac_t *b, int indice, const capteur_niveau_ops_t *ops,
                                float temp_c, bool temp_valide, bool bloque)
 {
@@ -43,6 +52,7 @@ niveau_resultat_t niveau_cycle(niveau_bac_t *b, int indice, const capteur_niveau
     int32_t ok[NIVEAU_ECHANTILLONS]; int nb = 0;
     for (int i = 0; i < NIVEAU_ECHANTILLONS; i++) {
         uint32_t us;
+        if (i > 0 && ops->pause_ms != 0) ops->pause_ms(NIVEAU_PAUSE_MESURE_MS);
         if (!ops->mesurer_echo_us(indice, &us)) continue;
         int32_t d = niveau_distance_mm(us, temp_c);
         if (d < NIVEAU_DIST_MIN_MM || d > NIVEAU_DIST_MAX_MM) continue;

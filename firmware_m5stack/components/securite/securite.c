@@ -11,6 +11,8 @@ void securite_instance_init(securite_t *s, uint32_t now_ms)
     s->di1_sain = !SEC_BOUTON_URGENCE_PRESENT;  /* bouton present : suppose non sain jusqu'a la premiere lecture */
     liaison_cm5_init(&s->cm5, now_ms);
     garde_verin_init(&s->garde);
+    s->course_ms[SEC_VERIN_PLASTIQUE] = SEC_VERIN_COURSE_PLASTIQUE_MS;
+    s->course_ms[SEC_VERIN_NON_RECYCLABLE] = SEC_VERIN_COURSE_NON_RECYCLABLE_MS;
 }
 
 /* PROPOSITION : le vidage vide les bacs, donc les sequences de compactage repartent de zero. */
@@ -81,22 +83,29 @@ sec_ack_t securite_evaluer(securite_t *s, const sec_commande_t *c, uint32_t now)
         return SEC_ACK_OK;
 
     case SEC_CMD_SET_CHARGE_PORT:
-        return SEC_ACK_OK;
+        /* Decision CTO 25/11 : les deux convertisseurs USB sont commandes ensemble par un seul relais (DO3) : un seul port logique, numero 1. */
+        return (c->param == 1) ? SEC_ACK_OK : SEC_ACK_INVALID;
 
     case SEC_CMD_HOME:
         if (s->cycle_actif) return SEC_ACK_BUSY;
         s->evt |= SEC_EVT_HOMING_DEMANDE;           /* homed ne passe a vrai que par securite_set_reference() */
         return SEC_ACK_OK;
 
-    case SEC_CMD_SET_OUTPUT: case SEC_CMD_TEST_ACTUATOR: {
+    case SEC_CMD_SET_OUTPUT:
+        /* Decision CTO 25/11 : la barre LED (DO2) s'allume en NORMAL et en MAINTENANCE, pas en VIDAGE.
+         * Le ventilateur (DO1) n'obeit qu'au StamPLC (decision 17/11) : refuse dans tous les modes. */
+        if (c->param != 2) return SEC_ACK_INVALID;               /* OutputId 2 seul accepte (0, 1 = ventilateur, >= 3 : invalide) */
+        if (s->mode == SEC_MODE_VIDAGE) return SEC_ACK_REFUSED_MODE;
+        if (s->mode == SEC_MODE_MAINTENANCE) s->t_mode_ms = now;  /* activite : relance les 15 min d'inactivite */
+        return SEC_ACK_OK;
+
+    case SEC_CMD_TEST_ACTUATOR:
         if (s->mode != SEC_MODE_MAINTENANCE) return SEC_ACK_REFUSED_MODE;
-        int maxi = (c->type == SEC_CMD_TEST_ACTUATOR) ? 4 : 2;      /* Actuator 1..4, OutputId 1..2 */
-        if (!valeur_dans(c->param, 1, maxi)) return SEC_ACK_INVALID;
-        if (c->type == SEC_CMD_SET_OUTPUT && c->param == 1) return SEC_ACK_INVALID;   /* OUTPUT_FAN : le ventilateur (DO1) n'obeit qu'au StamPLC (decision 17/11) */
-        if (c->type == SEC_CMD_TEST_ACTUATOR && c->param == 1) s->homed = false;   /* ACTUATOR_CARRIAGE : le chariot bouge, la reference est perdue */
+        if (!valeur_dans(c->param, 1, 4)) return SEC_ACK_INVALID;                  /* Actuator 1..4 */
+        /* La reference du chariot n'est PAS perdue ici : securite_evaluer ne voit pas la valeur ni la duree. logique.c la retire (securite_set_reference) seulement
+         * quand un essai de chariot est accepte (26/11, T-A12), pour qu'un essai refuse ne fasse pas perdre le HOME. */
         s->t_mode_ms = now;                          /* activite : relance les 15 min d'inactivite */
         return SEC_ACK_OK;
-    }
 
     default: break;                                  /* SORT_WASTE, START_COMPACTION */
     }
@@ -109,9 +118,12 @@ sec_ack_t securite_evaluer(securite_t *s, const sec_commande_t *c, uint32_t now)
     if (s->cycle_actif) return SEC_ACK_BUSY;
     if (c->type == SEC_CMD_START_COMPACTION) {
         int v = (c->param == 1) ? SEC_VERIN_PLASTIQUE : SEC_VERIN_NON_RECYCLABLE;
-        /* PROPOSITION : aucun code d'ack n'est prevu par le contrat. INVALID = definitif (plafond atteint), BUSY = temporaire (verin a refroidir). */
+        /* PROPOSITION : aucun code d'ack n'est prevu par le contrat. INVALID = definitif (plafond atteint, course non mesuree),
+         * BUSY = temporaire (verin a refroidir). */
+        const plan_compactage_t plan = securite_plan_compactage(s, v);
+        if (!plan.valide) return SEC_ACK_INVALID;
         if (s->cycles_seq[v] >= SEC_COMPACTION_CYCLES_MAX) return SEC_ACK_INVALID;
-        if (garde_verin_attente_ms(&s->garde, v, SEC_COMPACTION_MARCHE_CYCLE_MS, now) != 0) return SEC_ACK_BUSY;
+        if (garde_verin_attente_ms(&s->garde, v, plan_compactage_duree_ms(&plan), now) != 0) return SEC_ACK_BUSY;
         s->cycles_seq[v]++;
     }
     return SEC_ACK_OK;
@@ -165,3 +177,17 @@ static securite_t s_instance;
 void securite_init(void) { securite_instance_init(&s_instance, 0); }
 bool securite_urgence_active(void) { return urgence_effective(&s_instance); }
 securite_t *securite_instance(void) { return &s_instance; }
+
+bool securite_set_course(securite_t *s, int verin, uint32_t course_ms)
+{
+    if (verin < 0 || verin >= GARDE_NB_VERINS || s->cycle_actif) return false;
+    if (!plan_compactage(course_ms).valide) return false;
+    s->course_ms[verin] = course_ms;
+    return true;
+}
+
+plan_compactage_t securite_plan_compactage(const securite_t *s, int verin)
+{
+    if (verin < 0 || verin >= GARDE_NB_VERINS) return plan_compactage(0);
+    return plan_compactage(s->course_ms[verin]);
+}

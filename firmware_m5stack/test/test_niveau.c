@@ -15,6 +15,9 @@ static bool fake(int indice, uint32_t *us)
     *us = v; return true;
 }
 static const capteur_niveau_ops_t ops = { .mesurer_echo_us = fake };
+static int npauses; static bool ordre_ok = true;
+static void fake_pause(uint32_t ms) { if (ms != NIVEAU_PAUSE_MESURE_MS || pos == 0) ordre_ok = false; npauses++; }
+static const capteur_niveau_ops_t ops2 = { .mesurer_echo_us = fake, .pause_ms = fake_pause };
 static void charge(const uint32_t *v, int n) { for (int i = 0; i < n; i++) suite[i] = v[i]; ns = n; pos = 0; }
 /* echo pour une distance donnee a 20 C */
 static uint32_t echo(int32_t mm) { return (uint32_t)((float)mm * 2000.0f / (331.3f + 0.606f * 20.0f) + 0.5f); }
@@ -79,6 +82,15 @@ int main(void)
     niveau_init(&b); charge(a, 3);
     assert(niveau_cycle(&b, 0, &ops, 0.0f, false, false).valide);
 
+
+    /* P-B : ordonnanceur un bac par periode, a tour de role */
+    { int cur = 0; int att[7] = {0,1,2,0,1,2,0};
+      for (int k = 0; k < 7; k++) assert(niveau_bac_suivant(&cur) == att[k]);
+      cur = 9; assert(niveau_bac_suivant(&cur) == 0 && cur == 1); }
+
+    /* P-B : pause entre deux mesures du meme capteur (2 pauses pour 3 mesures, jamais avant la premiere) */
+    { niveau_init(&b); charge(a, 3); npauses = 0;
+      assert(niveau_cycle(&b, 0, &ops2, 20.0f, true, false).valide && npauses == 2 && ordre_ok); }
     puts("test_niveau OK");
     return 0;
 }
