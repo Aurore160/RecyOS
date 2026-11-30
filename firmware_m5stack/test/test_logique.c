@@ -470,6 +470,23 @@ int main(void) {
     CHECK(cmd(SEC_CMD_EMERGENCY_STOP, 0) == SEC_ACK_OK);
     CHECK(logique_banc_verin(&L, SEC_VERIN_PLASTIQUE, VERIN_SENS_1, T) == SEC_ACK_REFUSED_EMERGENCY);    /* urgence : refuse */
 
+    /* 17. ALERT_NOT_HOMED : seulement pour un homing echoue du pilote ; pas pour un homing arrete par urgence / ABORT, ni pour un essai de maintenance */
+    depart(); f_evt = 0;
+    CHECK(cmd(SEC_CMD_HOME, 0) == SEC_ACK_OK); avance(200); CHECK(L.homing_en_cours);
+    logique_homing_termine(&L, false); avance(200);
+    CHECK((f_evt & LOGIQUE_EVT_HOMING_ECHEC) && !securite_est_reference(&S));
+    depart(); f_evt = 0;
+    CHECK(cmd(SEC_CMD_HOME, 0) == SEC_ACK_OK); avance(200); CHECK(L.homing_en_cours);
+    CHECK(cmd(SEC_CMD_ABORT_CYCLE, 0) == SEC_ACK_OK); avance(300);
+    CHECK(!L.homing_en_cours && !securite_est_reference(&S) && !(f_evt & LOGIQUE_EVT_HOMING_ECHEC));        /* abandon : pas d'evenement */
+    depart(); f_evt = 0;
+    CHECK(cmd(SEC_CMD_HOME, 0) == SEC_ACK_OK); avance(200);
+    CHECK(cmd(SEC_CMD_EMERGENCY_STOP, 0) == SEC_ACK_OK); avance(300);
+    CHECK(!L.homing_en_cours && !(f_evt & LOGIQUE_EVT_HOMING_ECHEC));
+    depart(); maintenance(); f_evt = 0;
+    CHECK(essai(1, 50, 3000) == SEC_ACK_OK); avance(300);                                                    /* essai de chariot : reference perdue sur ordre du technicien */
+    CHECK(!securite_est_reference(&S) && !(f_evt & LOGIQUE_EVT_HOMING_ECHEC));
+
     printf("%d verifications, %d echecs\n", checks, fails);
     return fails ? 1 : 0;
 }

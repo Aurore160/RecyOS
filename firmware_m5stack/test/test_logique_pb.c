@@ -43,7 +43,10 @@ int main(void)
     CHECK(logique_pb_alertes(0, a) == 0);
     CHECK(logique_pb_alertes(SEC_EVT_CM5_SILENCE | SEC_EVT_CM5_RESET | SEC_EVT_MODE_CHANGE | SEC_EVT_ARRET_CYCLE, a) == 0);
     CHECK(logique_pb_alertes(SEC_EVT_URGENCE_DECLENCHEE, a) == 1 && a[0].code == recystation_comm_AlertCode_ALERT_EMERGENCY_TRIGGERED && a[0].severite == recystation_comm_AlertSeverity_CRITICAL);
-    CHECK(logique_pb_alertes(SEC_EVT_URGENCE_EFFACEE | SEC_EVT_CM5_REPRISE | SEC_EVT_CM5_PAUSE, a) == 3);
+    CHECK(logique_pb_alertes(SEC_EVT_URGENCE_EFFACEE | SEC_EVT_CM5_REPRISE | SEC_EVT_CM5_PAUSE, a) == 4);      /* effacee + NOT_HOMED + reprise + pause */
+    CHECK(logique_pb_alertes(SEC_EVT_URGENCE_EFFACEE, a) == 2 && a[0].code == recystation_comm_AlertCode_ALERT_EMERGENCY_CLEARED && a[1].code == recystation_comm_AlertCode_ALERT_NOT_HOMED && a[1].severite == recystation_comm_AlertSeverity_WARNING);
+    CHECK(logique_pb_alertes(LOGIQUE_EVT_HOMING_ECHEC, a) == 1 && a[0].code == recystation_comm_AlertCode_ALERT_NOT_HOMED);
+    CHECK(logique_pb_alertes(SEC_EVT_URGENCE_DECLENCHEE, a) == 1);                                           /* l'urgence seule : pas de NOT_HOMED en plus */
     CHECK(logique_pb_alertes(LOGIQUE_EVT_BATTERIE_BASSE, a) == 1 && a[0].code == recystation_comm_AlertCode_ALERT_BATTERY_LOW && a[0].severite == recystation_comm_AlertSeverity_WARNING);
     CHECK(logique_pb_alertes(LOGIQUE_EVT_CHARIOT_DELAI, a) == 1 && a[0].code == recystation_comm_AlertCode_ALERT_MOTOR_FAULT);
     logique_activite_t act; memset(&act, 0, sizeof act);

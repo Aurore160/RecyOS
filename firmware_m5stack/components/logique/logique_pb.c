@@ -57,6 +57,10 @@ int logique_pb_alertes(uint32_t evt, logique_pb_alerte_t out[LOGIQUE_PB_ALERTES_
     int n = 0;
     if (evt & SEC_EVT_URGENCE_DECLENCHEE) out[n++] = (logique_pb_alerte_t){ recystation_comm_AlertSeverity_CRITICAL, recystation_comm_AlertCode_ALERT_EMERGENCY_TRIGGERED, "arret d'urgence" };
     if (evt & SEC_EVT_URGENCE_EFFACEE)    out[n++] = (logique_pb_alerte_t){ recystation_comm_AlertSeverity_INFO, recystation_comm_AlertCode_ALERT_EMERGENCY_CLEARED, "urgence effacee" };
+    /* Reference du chariot perdue : alerte WARNING pour les pertes que le CM5 ne peut pas deviner (homing echoue) et apres l'effacement de l'urgence (le CM5 doit relancer HOME).
+     * Pas pour les essais de maintenance (commandes par le technicien), ni pour l'urgence ou le CM5 muet (deja signales). [PROPOSITION de gravite] */
+    if (evt & SEC_EVT_URGENCE_EFFACEE)    out[n++] = (logique_pb_alerte_t){ recystation_comm_AlertSeverity_WARNING, recystation_comm_AlertCode_ALERT_NOT_HOMED, "reference perdue : HOME necessaire" };
+    if (evt & LOGIQUE_EVT_HOMING_ECHEC)   out[n++] = (logique_pb_alerte_t){ recystation_comm_AlertSeverity_WARNING, recystation_comm_AlertCode_ALERT_NOT_HOMED, "homing echoue : HOME necessaire" };
     if (evt & LOGIQUE_EVT_CHARIOT_DELAI)  out[n++] = (logique_pb_alerte_t){ recystation_comm_AlertSeverity_CRITICAL, recystation_comm_AlertCode_ALERT_MOTOR_FAULT, "chariot : delai de deplacement depasse" };   /* [PROPOSITION] gravite */
     if (evt & LOGIQUE_EVT_BATTERIE_BASSE) out[n++] = (logique_pb_alerte_t){ recystation_comm_AlertSeverity_WARNING, recystation_comm_AlertCode_ALERT_BATTERY_LOW, "tension du bus sous le seuil" };   /* [PROPOSITION] gravite */
     if (evt & SEC_EVT_CM5_PAUSE)          out[n++] = (logique_pb_alerte_t){ recystation_comm_AlertSeverity_CRITICAL, recystation_comm_AlertCode_ALERT_DEGRADED_MODE, "resets CM5 epuises, pause 30 min" };

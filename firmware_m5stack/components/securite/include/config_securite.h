@@ -64,7 +64,9 @@
  * verin alimente seul, de la position rentree a la position sortie. 0 = NON MESUREE : START_COMPACTION est refuse (SEC_ACK_INVALID).
  * La duree reelle de marche du compactage s'en deduit (plan_compactage.h) : course + marge, ramenee au budget de 120 s si besoin. */
 #ifndef SEC_VERIN_COURSE_PLASTIQUE_MS
-#define SEC_VERIN_COURSE_PLASTIQUE_MS 0UL       /* [A MESURER] hypothese D6 : 60 s (300 mm), etiquette : 100 s ; ni l'une ni l'autre n'est retenue */
+#define SEC_VERIN_COURSE_PLASTIQUE_MS 60000UL   /* [MESURE CTO 30/11, confirmee apres redemarrage] 60 s de sortie = 35 cm (~5,8 mm/s), 60 s de rentree = 35 cm ; butee de sortie non atteinte (le vérin peut aller plus loin).
+                                                 * Course UTILE retenue par le CTO : 350 mm (400 mm au plus ; 500 mm plus tard si le bac grandit) = 60 s. Plan obtenu (plan_compactage.h) : PARTIEL, sortie 52,4 s (~305 mm, dans les 300-400 mm voulus),
+                                                 * rentree 57,6 s jusqu'a la butee de rentree. 350 mm ne tient pas dans le budget de 120 s / 20 min (60 s + 66 s). Pour 500 mm : mettre 86000 (meme plan tant que le budget ne change pas). */
 #endif
 #ifndef SEC_VERIN_COURSE_NON_RECYCLABLE_MS
 #define SEC_VERIN_COURSE_NON_RECYCLABLE_MS 0UL  /* [A MESURER] idem */

@@ -10,3 +10,4 @@
 #define VERIN_NON_RECYCLABLE_BIT_SENS1   6     /* IN3 */
 #define VERIN_NON_RECYCLABLE_BIT_SENS2   7     /* IN4 */
 #define VERIN_RELAIS_ACTIFS_BAS          1     /* 1 : bit a 0 = relais excite (carte a optocoupleurs a niveau bas) */
+/* [VERIFIE AU BANC le 28/11, a vide] essai 3 +1 -> IN1, essai 3 -1 -> IN2, essai 4 +1 -> IN3, essai 4 -1 -> IN4 : sens 1 = premier relais de chaque paire, sens 2 = second. [VERIFIE AVEC LE VERIN PLASTIQUE le 30/11] sens 1 = descente, sens 2 = montee. Verin non recyclable (IN3/IN4) : sens pas encore verifie. */

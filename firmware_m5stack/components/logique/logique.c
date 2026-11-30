@@ -40,6 +40,14 @@ void logique_homing_termine(logique_t *l, bool reussi) {
     l->homing_en_cours = false;
     tri_set_reference(&l->tri, reussi);
     securite_set_reference(l->sec, reussi);
+    if (!reussi) l->evt_logique |= LOGIQUE_EVT_HOMING_ECHEC;       /* echec du pilote : reference perdue SANS autre explication -> ALERT_NOT_HOMED */
+}
+
+/* Homing arrete par la logique (urgence, CM5 muet, ABORT_CYCLE) : reference perdue, mais la cause est deja connue du CM5 : pas d'alerte en plus. */
+static void homing_abandonner(logique_t *l) {
+    l->homing_en_cours = false;
+    tri_set_reference(&l->tri, false);
+    securite_set_reference(l->sec, false);
 }
 
 static void compactage_arreter(logique_t *l) {
@@ -295,7 +303,7 @@ void logique_pas(logique_t *l, uint32_t now) {
     /* 4. homing : arrete (reference perdue) si urgence, CM5 muet ou ABORT_CYCLE ; sinon lance s'il est demande */
     if (arret && l->homing_en_cours) {
         if (o && o->chariot_arreter) o->chariot_arreter();
-        logique_homing_termine(l, false);
+        homing_abandonner(l);
     }
     if (!arret && (s.evenements & SEC_EVT_HOMING_DEMANDE) && !l->homing_en_cours && o && o->homing_lancer) {
         l->homing_en_cours = true;

@@ -18,7 +18,7 @@ t() {  # t <nom> <options gcc...> -- <sources...>
     [ $rc -ne 0 ] && { echo "$sortie" | grep ECHEC | head -5; ko=1; }
 }
 t securite $INC $COURSE test/test_securite.c $SEC
-t plan_compactage $INC test/test_plan_compactage.c $SEC
+t plan_compactage $INC -DSEC_VERIN_COURSE_PLASTIQUE_MS=0UL -DSEC_VERIN_COURSE_NON_RECYCLABLE_MS=0UL test/test_plan_compactage.c $SEC
 t logique $INC $COURSE test/test_logique.c $LOG $SEC $DRV $PB
 t logique_pb $INC $COURSE test/test_logique_pb.c $LOG $SEC $DRV $PB
 t essai $INC test/test_essai.c components/logique/essai.c
@@ -38,8 +38,9 @@ t pcf8574 $INC test/test_pcf8574.c components/drivers/pcf8574_miroir.c
 t banc_cmd $INC test/test_banc_cmd.c components/logique/banc_cmd.c
 t led_etat $INC test/test_led_etat.c components/logique/led_etat.c
 t verins_relais $INC test/test_verins_relais.c components/logique/verins_relais.c
-t batterie_desactivee $INC test/test_batterie.c components/logique/batterie.c
+t batterie_desactivee $INC -DBATTERY_LOW_SEUIL_V=0.0f test/test_batterie.c components/logique/batterie.c
 t batterie_active $INC -DBATTERY_LOW_SEUIL_V=11.0f test/test_batterie.c components/logique/batterie.c
+t batterie_seuil_cto $INC test/test_batterie.c components/logique/batterie.c
 t ventilateur $INC test/test_ventilateur.c components/logique/ventilateur.c
 t mesures $INC $COURSE test/test_mesures.c components/logique/mesures.c components/logique/niveau.c components/logique/presence.c components/logique/rapport.c $DRV $PB
 t rapport $INC test/test_rapport.c components/logique/rapport.c $PB

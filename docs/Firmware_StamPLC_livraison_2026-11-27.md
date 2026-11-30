@@ -4,7 +4,7 @@ Projet `firmware_m5stack/` (ESP-IDF 5.5.6, ESP32-S3), dépôt RecyOS, branche `M
 
 ## 1. Principe
 Le CM5 décide **quand** ; le StamPLC décide **comment** et peut **refuser**. Liaison UART1 921 600 bauds (TX = G9, RX = G11), trames COBS + Protobuf + CRC16, contrat v3. Heartbeat 2 s dans les deux sens ; SensorReport et ActivityStatus toutes les 500 ms.
-Le CM5 muet (aucun heartbeat pendant 120 s après le démarrage, 5 s ensuite) : reset du CM5 par G41, écran « HORS SERVICE », LED magenta, actionneurs interdits.
+Le CM5 muet (aucun heartbeat pendant 120 s après le démarrage, décision du 28/11, 5 s ensuite) : reset du CM5 par G41, écran « HORS SERVICE », LED magenta, actionneurs interdits.
 
 ## 2. Comportement des commandes (Ack)
 | Commande | Règle |
@@ -21,7 +21,7 @@ Le CM5 muet (aucun heartbeat pendant 120 s après le démarrage, 5 s ensuite) : 
 | SET_OUTPUT | sortie 2 (barre LED, DO2) seule ; refusée en VIDAGE ; le ventilateur (DO1) n'obéit qu'au StamPLC |
 | TEST_ACTUATOR | maintenance seulement ; chariot ≤ 100 mm à 25 mm/s, servo 0–90°, vérins via la garde, un essai à la fois, 5 s maximum ; arrêtés par abort, urgence ou silence du CM5 |
 
-Alertes émises : BATTERY_LOW (WARNING, si le seuil est réglé), MOTOR_FAULT, urgence, etc. (voir `logique_pb.c`).
+Alertes émises : BATTERY_LOW (WARNING), NOT_HOMED (WARNING : homing échoué, ou urgence effacée), MOTOR_FAULT, urgence, DEGRADED_MODE. Sans source (pas de capteur) : TRAPDOOR_JAMMED, MOTOR_OVERCURRENT, COMPACTION_OBSTACLE ; `trapdoor_closed` reste invalide. (voir `logique_pb.c`).
 
 ## 3. Mesures (SensorReport)
 Une mesure absente ou périmée n'est jamais « 0 » : son bit de `valid_mask` est à 0.
@@ -48,8 +48,8 @@ Une mesure absente ou périmée n'est jamais « 0 » : son bit de `valid_mask` e
 | `SEC_VERIN_COURSE_PLASTIQUE_MS`, `_NON_RECYCLABLE_MS` | `config_securite.h` | 0 (compactage refusé) | mesurer avec `verin N S` au banc |
 | `SEC_VERIN_MARCHE_MAX_MS` | `config_securite.h` | 60 s | relever si une course dépasse 60 s (décision de sécurité) |
 | `INA226_R_SHUNT_MOHM` | `config_ina226.h` | 0 | fiche K141 ou mesure |
-| `BATTERY_LOW_SEUIL_V` | `config_periodes.h` | 0 (alerte désactivée) | selon la batterie |
-| `VENTILO_*` | `config_ventilateur.h` | proposition | valider |
+| `BATTERY_LOW_SEUIL_V` | `config_periodes.h` | 1,5 V (décision du 28/11) | à confirmer : le bus est à 24 V, 1,5 V ne se déclenche presque jamais |
+| `VENTILO_*` | `config_ventilateur.h` | proposition ; BME680 muet = ventilateur éteint (décision du 28/11) | valider les seuils |
 | `SEC_BOUTON_URGENCE_PRESENT`, `DI1_PRESENT_QUAND_FERME` | `config_securite.h`, `config_sorties.h` | 0 / 1 | au câblage du bouton |
 | `SEC_CONTACTEUR_PRESENT`, `DO4_EXCITE_POUR_ALIMENTER` | idem | 0 / 1 | au câblage du contacteur |
 | `BME680_ADRESSE_*`, `MPU6050_ADRESSE_*` | `config_bme680.h`, `config_mpu6050.h` | 0x76/0x77, 0x68/0x69 | une fois les puces localisées |
@@ -60,7 +60,7 @@ Une mesure absente ou périmée n'est jamais « 0 » : son bit de `valid_mask` e
 3. **Build de livraison** (console désactivée) : `outils/build_livraison.ps1`, puis flasher ; vérifier qu'`etat` n'existe plus et que le démarrage est identique.
 
 ## 6. Check-list banc avant livraison
-- [ ] Relais des vérins à vide : `cm5 1`, `mode 3`, `essai 3 1 2000`, `essai 3 -1 2000`, `essai 4 1 2000`, `essai 4 -1 2000` ; noter quel relais IN1–IN4 claque ; corriger la table si le sens est inversé.
+- [x] (vérifié le 28/11) Relais des vérins à vide : `cm5 1`, `mode 3`, `essai 3 1 2000`, `essai 3 -1 2000`, `essai 4 1 2000`, `essai 4 -1 2000` ; noter quel relais IN1–IN4 claque ; corriger la table si le sens est inversé.
 - [ ] Courses des vérins mesurées (`verin N S`), reportées dans la configuration.
 - [ ] DI : signal réel 5–36 V ; polarité confirmée.
 - [ ] BME680 et MPU6050 localisés sur le bus (balayage I2C) ; ventilateur essayé en chauffant.
