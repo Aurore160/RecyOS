@@ -1,0 +1,166 @@
+syntax = "proto3";
+package recystation.contrat.v3;
+
+// ============================================================
+// ENVELOPPE COMMUNE À TOUS LES MESSAGES
+// ============================================================
+message Envelope {
+  uint32 protocol_version = 1;     // Toujours 3
+  uint32 message_id       = 2;     // Incrémental par émetteur
+  uint32 session_id       = 3;     // Tiré au démarrage
+  uint64 device_uptime_ms = 4;     // Uptime de l'émetteur
+  oneof payload {
+    // CM5 → StamPLC
+    Command           command   = 10;
+    Heartbeat         heartbeat = 11;
+    Ack               ack       = 12;
+    // StamPLC → CM5
+    SensorReport      sensor_report    = 20;
+    ActivityStatus    activity_status  = 21;
+    Alert             alert            = 22;
+  }
+}
+
+// ============================================================
+// COMMANDES CM5 → STAMPLC
+// ============================================================
+message Command {
+  oneof cmd {
+    SortWasteCmd        sort_waste        = 1;
+    StartCompactionCmd  start_compaction  = 2;
+    HomeCmd             home              = 3;
+    SetModeCmd          set_mode          = 4;
+    TestActuatorCmd     test_actuator     = 5;
+    SetOutputCmd        set_output        = 6;
+    AbortCycleCmd       abort_cycle       = 7;
+    EmergencyStopCmd    emergency_stop    = 8;
+    ClearEmergencyCmd   clear_emergency   = 9;
+    ReadSensorsCmd      read_sensors      = 10;
+    SetTimeCmd          set_time          = 11;
+    SetLedCmd           set_led           = 12;
+    SetChargePortCmd    set_charge_port   = 13;
+  }
+}
+
+message SortWasteCmd       { uint32 bin_id = 1; }
+message StartCompactionCmd { uint32 bin_id = 1; }
+message HomeCmd            {}
+message AbortCycleCmd      {}
+message EmergencyStopCmd   {}
+message ClearEmergencyCmd  {}
+message ReadSensorsCmd     {}
+
+message SetModeCmd {
+  Mode mode = 1;
+}
+
+message TestActuatorCmd {
+  Actuator actuator = 1;
+  int32    value    = 2;   // angle servo (0-90), distance chariot (mm)
+  uint32   duration_ms = 3;
+}
+
+message SetOutputCmd {
+  uint32 output_id = 1;   // 1=ventilateur(INVALID), 2=barre LED
+  bool   state     = 2;
+}
+
+message SetTimeCmd {
+  uint64 epoch = 1;       // Unix seconds, 2000-2099
+}
+
+message SetLedCmd {
+  uint32 led_id     = 1;  // 0 uniquement
+  uint32 red        = 2;  // 0-255
+  uint32 green      = 3;
+  uint32 blue       = 4;
+}
+
+message SetChargePortCmd {
+  uint32 port_id = 1;     // 1 uniquement
+  bool   enable  = 2;
+}
+
+// ============================================================
+// MESSAGES STAMPLC → CM5
+// ============================================================
+message SensorReport {
+  uint64 timestamp_ms       = 1;
+  uint32 valid_mask         = 2;  // bits: 0=bac1, 1=bac2, 2=bac3, 3=bus_current, 4=trappe, 5=temp, 6=humidity, 7=tilt, 8=presence
+  uint32 fault_flags        = 3;  // bits: 0=I2C, 1=INA226, 2=BME680, 3=batterie basse
+  repeated BinLevel bins    = 4;
+  float    bus_current_a    = 5;
+  float    battery_voltage  = 6;
+  bool     emergency_active = 7;
+  bool     trapdoor_closed  = 8;
+  bool     presence_detected= 9;
+  float    temperature_c    = 10;
+  float    humidity_pct     = 11;
+  float    tilt_deg         = 12;
+  uint32   di_mask          = 13;
+  repeated UsbPortStatus usb_ports = 14;
+}
+
+message BinLevel {
+  uint32 bin_id          = 1;
+  uint32 fill_level_pct  = 2;  // 0-100, invalide si valid_mask bit à 0
+  float  weight_kg       = 3;
+}
+
+message UsbPortStatus {
+  uint32 port_id = 1;
+  bool   active  = 2;
+}
+
+message ActivityStatus {
+  Mode        mode              = 1;
+  bool        homed             = 2;
+  SortState   sort_state        = 3;
+  uint32      sort_bin_id       = 4;
+  SortResult  last_sort_result  = 5;
+  CompactionState compaction_state = 6;
+  uint32      compaction_bin_id = 7;
+  uint32      compaction_cycle  = 8;  // 1 ou 2
+}
+
+message Alert {
+  AlertSeverity severity = 1;
+  AlertCode     code     = 2;
+  string        text     = 3;  // ≤ 64 caractères
+}
+
+message Heartbeat {
+  Source   source            = 1;
+  Mode     mode              = 2;
+  bool     emergency_active  = 3;
+  bool     autotest_ok       = 4;
+  uint32   firmware_version  = 5;  // format 0xMMmmpppp
+  uint32   cm5_reset_count   = 6;  // seulement si source=STAMPLC
+}
+
+message Ack {
+  uint32    acked_message_id = 1;
+  AckStatus status           = 2;
+  string    details          = 3;
+}
+
+// ============================================================
+// ENUMS
+// ============================================================
+enum Source       { SOURCE_UNSPECIFIED = 0; CM5 = 1; STAMPLC = 2; }
+enum Mode         { MODE_UNSPECIFIED = 0; NORMAL = 1; VIDAGE = 2; MAINTENANCE = 3; }
+enum SortState    { SORT_STATE_UNSPECIFIED = 0; SORT_IDLE = 1; MOVING = 2; OPENING = 3;
+                    DROPPING = 4; CLOSING = 5; RETURNING = 6; FAULT = 7; }
+enum SortResult   { SORT_RESULT_UNSPECIFIED = 0; OK = 1; OBSTACLE = 2; TIMEOUT = 3; ABORTED = 4; }
+enum CompactionState { COMPACTION_STATE_UNSPECIFIED = 0; COMPACTION_IDLE = 1; RUNNING = 2; COMPACTION_FAULT = 3; }
+enum AckStatus    { ACK_STATUS_UNSPECIFIED = 0; ACK_OK = 1; ACK_BUSY = 2; ACK_INVALID = 3;
+                    ACK_REFUSED_EMERGENCY = 4; ACK_REFUSED_MODE = 5; ACK_REFUSED_NOT_HOMED = 6; }
+enum AlertSeverity{ SEVERITY_UNSPECIFIED = 0; INFO = 1; WARNING = 2; CRITICAL = 3; }
+enum AlertCode    {
+  ALERT_CODE_UNSPECIFIED = 0;
+  EMERGENCY_TRIGGERED = 1; EMERGENCY_CLEARED = 2;
+  NOT_HOMED = 3; MOTOR_FAULT = 4; BATTERY_LOW = 5; DEGRADED_MODE = 6;
+  MOTOR_OVERCURRENT = 7; TRAPDOOR_JAMMED = 8; COMPACTION_OBSTACLE = 9;
+  CYCLE_TIMEOUT = 10; BIN_FULL_WARNING = 11; BIN_FULL_CRITICAL = 12; BIN_FULL_URGENT = 13;
+}
+enum Actuator     { ACTUATOR_UNSPECIFIED = 0; CHARIOT = 1; SERVO_TRAPPE = 2; VERIN_COMPACTION = 3; }

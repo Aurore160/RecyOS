@@ -8,13 +8,21 @@ qu'un Ack revient bien.
 Ce n'est PAS encore le vrai M5Stack Bridge (module 2) — juste un test
 manuel pour valider que transport.py fonctionne dans les deux sens.
 """
+import sys
+import os
+
+# Ajoute le dossier racine "RecyOS" au chemin de recherche de Python
+sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), '..')))
+
+# ENSUITE, vos imports normaux :
+from contracts.m5stack import contrat_pb2
+# ... le reste de votre code
 
 import socket
 import threading
 import time
 
-import contrat_pb2
-from RecyOS.transport import envoyer_message, recevoir_message
+from RecyOS_core.transport import envoyer_message, recevoir_message
 
 HOTE = "127.0.0.1"
 PORT = 9000

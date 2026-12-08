@@ -6,10 +6,18 @@ Combine 3 briques déjà validées séparément :
   2. cobs                    : encode ces octets pour qu'ils ne contiennent jamais 0x00.
   3. socket                  : envoie/reçoit les octets sur le réseau (remplacera l'UART plus tard).
 """
+import sys
+import os
+
+# Ajoute le dossier racine "RecyOS" au chemin de recherche de Python
+sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), '..')))
+
+# ENSUITE, vos imports normaux :
+from contracts.m5stack import contrat_pb2
+# ... le reste de votre code
 
 import socket
 from cobs import cobs
-import contrat_pb2
 
 
 def envoyer_message(sock: socket.socket, envelope: contrat_pb2.Envelope) -> None:

@@ -1,0 +1,11 @@
+{
+  "bin_id": "RECY-KIN-001",
+  "hardware_generation": "v1.2",
+  "components": {
+    "screen": {"model": "FCG1216", "resolution": "1920x1200", "touch": true},
+    "camera": {"model": "Raspberry Pi Camera Module 3", "resolution": "12MP"},
+    "m5stack": {"firmware_version_required": "2.1.0"},
+    "usb_ports": 2,
+    "compactor": {"type": "linear_actuator_24v"}
+  }
+}

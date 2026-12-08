@@ -1,0 +1,44 @@
+# Configuration par défaut de RecOS (Recystation OS)
+# Ce fichier est chargé au démarrage pour fournir les valeurs de base.
+
+device:
+  id: "RECY-KIN-001"
+  zone: "gombe-north"
+  firmware_version: "1.0.0"
+
+mqtt:
+  broker: "n08c0fb2.ala.us-east-1.emqxsl.com"  # Ton broker EMQX
+  port: 8883
+  username: "Borne_Kinshasa"
+  password: "RecyStationKIN00#"
+  use_tls: true
+  keepalive: 60
+  topics:
+    telemetry: "recystation/{device_id}/telemetry"
+    events: "recystation/{device_id}/events"
+    commands: "recystation/{device_id}/commands"
+
+m5stack:
+  uart_port: "/dev/ttyAMA0"
+  baud_rate: 921600
+  heartbeat_interval_s: 2
+  sensor_report_interval_ms: 500
+
+recharge:
+  nombre_ports: 2
+  cout_par_5min: 20
+  duree_max_minutes: 30
+
+recycoins:
+  taux_par_kg:
+    plastique_PET: 20
+    plastique_HDPE: 18
+    aluminium: 35
+    verre: 10
+    papier: 8
+    organique: 5
+    indetectable: 0
+
+logging:
+  level: "INFO"
+  retention_days: 7

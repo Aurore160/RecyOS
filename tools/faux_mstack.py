@@ -9,13 +9,20 @@ contrat.proto :
   - envoie un SensorReport toutes les 500 ms
   - répond à toute Command reçue par un Ack
 """
+import sys
+import os
+
+# Ajoute le dossier racine "RecyOS" au chemin de recherche de Python
+sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), '..')))
+
+# ENSUITE, vos imports normaux :
+from contracts.m5stack import contrat_pb2
+# ... le reste de votre code
 
 import socket
 import threading
 import time
-
-import contrat_pb2
-from RecyOS.transport import envoyer_message, recevoir_message
+from RecyOS_core.transport import envoyer_message, recevoir_message
 
 HOTE = "127.0.0.1"
 PORT = 9000

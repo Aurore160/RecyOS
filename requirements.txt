@@ -1,0 +1,4 @@
+protobuf>=7.35,<8.0
+cobs>=1.2.1
+psutil>=5.9
+PyYAML>=6.0
