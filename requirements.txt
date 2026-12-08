@@ -1,4 +1,5 @@
-protobuf>=7.35,<8.0
+protobuf>=7.35.1,<8.0
 cobs>=1.2.1
+pyserial>=3.5
 psutil>=5.9
 PyYAML>=6.0

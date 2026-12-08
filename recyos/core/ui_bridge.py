@@ -80,7 +80,7 @@ async def _preparer_nouvelle_session():
 
 
 # ============================================================================
-# ANALYSE IA (PRODUCTION - pas de fallback fictif)
+# ANALYSE IA
 # ============================================================================
 
 async def _analyser_et_prendre_decision():

@@ -28,7 +28,7 @@ async def main():
     await health.demarrer()
     await bridge.demarrer()
     mqtt_client.demarrer()
-    
+
     plugin_manager.enregistrer_plugin("ia_vision", plugin_ia)
     plugin_manager.enregistrer_plugin("recycoins", plugin_recycoins)
     await plugin_manager.demarrer_tous()
