@@ -1,15 +1,14 @@
 import 'package:flutter/material.dart';
 import 'dart:async';
-import 'dart:math';
-import 'result_screen.dart'; // Assure-toi que ce chemin correspond à ton fichier de résultat
-import 'unknown_waste_screen.dart';
+import 'result_screen.dart';
+import 'unknown_waste_screen.dart'; // Ton import d'origine conservé
+import '../../../../recos_service.dart';
 
 class UserWasteAnalysisScreen extends StatefulWidget {
   const UserWasteAnalysisScreen({super.key});
 
   @override
-  State<UserWasteAnalysisScreen> createState() =>
-      _UserWasteAnalysisScreenState();
+  State<UserWasteAnalysisScreen> createState() => _UserWasteAnalysisScreenState();
 }
 
 class _UserWasteAnalysisScreenState extends State<UserWasteAnalysisScreen>
@@ -18,6 +17,9 @@ class _UserWasteAnalysisScreenState extends State<UserWasteAnalysisScreen>
 
   late AnimationController _controller;
   late Animation<double> _rotationAnimation;
+
+  final RecyOSService _recyService = RecyOSService();
+  StreamSubscription<Map<String, dynamic>>? _messageSubscription;
 
   // États de l'analyse
   bool _isProcessing = true;
@@ -37,51 +39,57 @@ class _UserWasteAnalysisScreenState extends State<UserWasteAnalysisScreen>
 
     _rotationAnimation = Tween<double>(begin: 0, end: 1).animate(_controller);
 
-    // Lancer la simulation de l'analyse IA au chargement de l'écran
-    _simulateAIAnalysis();
+    // 1. Demander au système de démarrer l'analyse
+    _recyService.sendAction("START_WASTE_ANALYSIS", {
+      "timestamp": DateTime.now().toIso8601String(),
+    });
+
+    // 2. Écouter la réponse du système (Corrigé pour correspondre aux logs RecyOS)
+    _messageSubscription = _recyService.messageStream.listen((data) {
+      if (data['type'] == 'STATE_UPDATE' && data['data'] != null) {
+        final etat = data['data']['etat'].toString();
+
+        if (etat == 'ANALYZING') {
+          if (mounted) {
+            setState(() {
+              _statusMessage = 'Analyse en cours...';
+            });
+          }
+        } else if (etat == 'REWARDING') {
+          final contexte = data['data']['contexte'] ?? {};
+          final dechet = contexte['dechet'] ?? {};
+          final detectedWaste = dechet['type'] ?? 'Inconnu';
+          final confidence = (dechet['confiance'] ?? 0.0).toDouble();
+
+          if (mounted) {
+            setState(() {
+              _isProcessing = false;
+              _wasteType = detectedWaste;
+              _confidenceScore = confidence;
+              _statusMessage = 'Déchet identifié';
+
+              if (_confidenceScore! < 0.70) {
+                _showManualChoice = true;
+              } else {
+                _autoAdvanceTimer = Timer(const Duration(seconds: 2), () {
+                  if (mounted) {
+                    _navigateToResult();
+                  }
+                });
+              }
+            });
+          }
+        }
+      }
+    });
   }
 
   @override
   void dispose() {
     _controller.dispose();
     _autoAdvanceTimer?.cancel();
+    _messageSubscription?.cancel();
     super.dispose();
-  }
-
-  // Simulation de la communication avec la borne / le serveur
-  Future<void> _simulateAIAnalysis() async {
-    // 1. Simuler le temps de traitement de l'IA (entre 2 et 4 secondes)
-    final processingTime = 2 + Random().nextInt(3);
-    await Future.delayed(Duration(seconds: processingTime));
-
-    if (!mounted) return;
-
-    // 2. Générer un résultat aléatoire pour la simulation
-    final wasteTypes = ['Plastique', 'Papier / Carton', 'Non Recyclable'];
-    final randomWaste = wasteTypes[Random().nextInt(wasteTypes.length)];
-
-    // Score de confiance aléatoire entre 60% et 99% (pour tester le fallback < 70%)
-    final randomConfidence = 0.60 + (Random().nextDouble() * 0.39);
-
-    setState(() {
-      _isProcessing = false;
-      _wasteType = randomWaste;
-      _confidenceScore = randomConfidence;
-      _statusMessage = 'Déchet identifié';
-
-      // 3. Vérifier la confiance de l'IA
-      if (_confidenceScore! < 0.70) {
-        // Confiance trop faible : on affiche le bouton de choix manuel
-        _showManualChoice = true;
-      } else {
-        // Confiance bonne : on programme la redirection automatique dans 5 secondes
-        _autoAdvanceTimer = Timer(const Duration(seconds: 5), () {
-          if (mounted) {
-            _navigateToResult();
-          }
-        });
-      }
-    });
   }
 
   void _navigateToResult() {
@@ -96,7 +104,6 @@ class _UserWasteAnalysisScreenState extends State<UserWasteAnalysisScreen>
     );
   }
 
-  // Icône dynamique selon le type de déchet
   IconData _getWasteIcon(String type) {
     switch (type) {
       case 'Plastique':
@@ -122,8 +129,7 @@ class _UserWasteAnalysisScreenState extends State<UserWasteAnalysisScreen>
               children: [
                 Row(
                   children: [
-                    Icon(Icons.eco,
-                        size: 28, color: Colors.white.withOpacity(0.9)),
+                    Icon(Icons.eco, size: 28, color: Colors.white.withOpacity(0.9)),
                     const SizedBox(width: 8),
                     const Text(
                       'Recystation',
@@ -154,7 +160,6 @@ class _UserWasteAnalysisScreenState extends State<UserWasteAnalysisScreen>
           Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              // Titre dynamique
               Text(
                 _statusMessage,
                 style: const TextStyle(
@@ -166,9 +171,7 @@ class _UserWasteAnalysisScreenState extends State<UserWasteAnalysisScreen>
               ),
               const SizedBox(height: 40),
 
-              // Animation ou Résultat
               if (_isProcessing) ...[
-                // Animation de scannage
                 AnimatedBuilder(
                   animation: _rotationAnimation,
                   builder: (context, child) {
@@ -197,7 +200,7 @@ class _UserWasteAnalysisScreenState extends State<UserWasteAnalysisScreen>
                               ),
                             ),
                             const Icon(
-                              Icons.psychology, // Icône représentant l'analyse
+                              Icons.psychology,
                               size: 120,
                               color: Colors.white,
                             ),
@@ -208,10 +211,8 @@ class _UserWasteAnalysisScreenState extends State<UserWasteAnalysisScreen>
                   },
                 ),
               ] else ...[
-                // Résultat de l'IA
                 Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 24, vertical: 20),
+                  padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 20),
                   decoration: BoxDecoration(
                     color: Colors.white,
                     borderRadius: BorderRadius.circular(20),
@@ -266,9 +267,7 @@ class _UserWasteAnalysisScreenState extends State<UserWasteAnalysisScreen>
                             style: TextStyle(
                               fontSize: 14,
                               fontWeight: FontWeight.w600,
-                              color: _confidenceScore! >= 0.70
-                                  ? _greenPrimary
-                                  : Colors.orange,
+                              color: _confidenceScore! >= 0.70 ? _greenPrimary : Colors.orange,
                             ),
                           ),
                         ],
@@ -278,17 +277,14 @@ class _UserWasteAnalysisScreenState extends State<UserWasteAnalysisScreen>
                 ),
               ],
 
-              // Bouton de choix manuel (apparaît uniquement si confiance < 70%)
               if (_showManualChoice) ...[
                 const SizedBox(height: 30),
                 ElevatedButton.icon(
                   onPressed: () {
-                    // TODO: Ouvrir un bottom sheet ou une nouvelle page pour que l'utilisateur choisisse
-                    // Pour la simulation, on considère que l'utilisateur confirme et on passe à la suite
                     Navigator.pushReplacement(
                       context,
                       MaterialPageRoute(
-                        builder: (context) => const ManualChoiceScreen(),
+                        builder: (context) => ManualChoiceScreen(), // Note: Vérifie que ManualChoiceScreen est bien accessible via tes imports
                       ),
                     );
                   },
@@ -300,8 +296,7 @@ class _UserWasteAnalysisScreenState extends State<UserWasteAnalysisScreen>
                   style: ElevatedButton.styleFrom(
                     backgroundColor: Colors.white,
                     foregroundColor: Colors.black87,
-                    padding: const EdgeInsets.symmetric(
-                        horizontal: 30, vertical: 16),
+                    padding: const EdgeInsets.symmetric(horizontal: 30, vertical: 16),
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(30),
                     ),
@@ -324,7 +319,6 @@ class _UserWasteAnalysisScreenState extends State<UserWasteAnalysisScreen>
 
           const Spacer(),
 
-          // Indicateur de progression (disparaît ou se fige une fois l'analyse terminée)
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 40, vertical: 40),
             child: _isProcessing
@@ -333,8 +327,7 @@ class _UserWasteAnalysisScreenState extends State<UserWasteAnalysisScreen>
                     backgroundColor: Colors.white24,
                     minHeight: 6,
                   )
-                : const SizedBox
-                    .shrink(), // On le cache quand c'est fini pour un UI plus propre
+                : const SizedBox.shrink(),
           ),
         ],
       ),

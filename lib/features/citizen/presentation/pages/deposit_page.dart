@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'deposit_screen.dart';
+import '../../../../recos_service.dart';
 
 class WasteFinalScreen extends StatelessWidget {
   final int totalRecyCoins;
@@ -7,7 +8,7 @@ class WasteFinalScreen extends StatelessWidget {
   final bool hasImpurities;
   final bool isAnonymous;
 
-  const WasteFinalScreen({
+  WasteFinalScreen({
     super.key,
     required this.totalRecyCoins,
     required this.wasteCount,
@@ -20,13 +21,14 @@ class WasteFinalScreen extends StatelessWidget {
   static const Color _yellowAccent = Color(0xFFFFC107);
   static const Color _orangeAccent = Color(0xFFFF8C00);
 
+  final RecyOSService _recyService = RecyOSService();
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: Colors.white,
       body: Stack(
         children: [
-          // Feuilles décoratives en arrière-plan
           Positioned(
             top: 100,
             left: 30,
@@ -48,10 +50,8 @@ class WasteFinalScreen extends StatelessWidget {
             child: Icon(Icons.eco, size: 90, color: _greenPrimary.withOpacity(0.08)),
           ),
 
-          // Contenu principal
           Column(
             children: [
-              // Header
               Padding(
                 padding: const EdgeInsets.fromLTRB(20, 12, 20, 8),
                 child: Row(
@@ -86,7 +86,6 @@ class WasteFinalScreen extends StatelessWidget {
 
               const Divider(height: 1, thickness: 1),
 
-              // Contenu
               Expanded(
                 child: Padding(
                   padding: const EdgeInsets.all(24),
@@ -94,7 +93,6 @@ class WasteFinalScreen extends StatelessWidget {
                     children: [
                       const SizedBox(height: 30),
 
-                      // 1. Badge médaille vert avec check
                       Container(
                         width: 140,
                         height: 140,
@@ -128,7 +126,6 @@ class WasteFinalScreen extends StatelessWidget {
 
                       const SizedBox(height: 30),
 
-                      // 2. Bandeau "Félicitation Héros"
                       Container(
                         padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 12),
                         decoration: BoxDecoration(
@@ -154,7 +151,6 @@ class WasteFinalScreen extends StatelessWidget {
 
                       const SizedBox(height: 20),
 
-                      // Message selon le cas (anonyme ou identifié)
                       if (isAnonymous)
                         Container(
                           padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
@@ -186,7 +182,6 @@ class WasteFinalScreen extends StatelessWidget {
 
                       const SizedBox(height: 20),
 
-                      // Message d'amélioration si impuretés détectées
                       if (hasImpurities)
                         Container(
                           padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
@@ -218,11 +213,9 @@ class WasteFinalScreen extends StatelessWidget {
 
                       const SizedBox(height: 40),
 
-                      // 3. Capsules d'information
                       Row(
                         mainAxisAlignment: MainAxisAlignment.center,
                         children: [
-                          // Capsule 1 : Nombre de déchets recyclés
                           Container(
                             padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
                             decoration: BoxDecoration(
@@ -239,7 +232,6 @@ class WasteFinalScreen extends StatelessWidget {
                             ),
                           ),
                           const SizedBox(width: 16),
-                          // Capsule 2 : État du tri
                           Container(
                             padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
                             decoration: BoxDecoration(
@@ -260,13 +252,12 @@ class WasteFinalScreen extends StatelessWidget {
 
                       const Spacer(),
 
-                      // 4. Boutons Continuer et Valider
                       Row(
                         children: [
-                          // Bouton CONTINUER (outline)
                           Expanded(
                             child: OutlinedButton(
                               onPressed: () {
+                                _recyService.sendAction("CONTINUE_WASTE_DEPOSIT", {});
                                 Navigator.pushReplacement(
                                   context,
                                   MaterialPageRoute(
@@ -292,7 +283,6 @@ class WasteFinalScreen extends StatelessWidget {
                             ),
                           ),
                           const SizedBox(width: 20),
-                          // Bouton VALIDER (plein)
                           Expanded(
                             child: ElevatedButton(
                               onPressed: () {
@@ -331,6 +321,12 @@ class WasteFinalScreen extends StatelessWidget {
   }
 
   void _showSyncDialog(BuildContext context) {
+    _recyService.sendAction("SYNC_WASTE_DATA", {
+      "total_recycoins": totalRecyCoins,
+      "is_anonymous": isAnonymous,
+      "timestamp": DateTime.now().toIso8601String(),
+    });
+
     showDialog(
       context: context,
       barrierDismissible: false,
@@ -387,8 +383,8 @@ class WasteFinalScreen extends StatelessWidget {
           Center(
             child: ElevatedButton(
               onPressed: () {
-                Navigator.pop(context); // Fermer le dialog
-                Navigator.popUntil(context, (route) => route.isFirst); // Retour à l'accueil
+                Navigator.pop(context);
+                Navigator.popUntil(context, (route) => route.isFirst);
               },
               style: ElevatedButton.styleFrom(
                 backgroundColor: _greenPrimary,

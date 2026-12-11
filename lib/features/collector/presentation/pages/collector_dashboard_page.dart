@@ -1,38 +1,39 @@
-import 'package:flutter/material.dart';
 import 'dart:async';
-import 'dart:math';
+import 'package:flutter/material.dart';
+import '../../../../recos_service.dart';
 
 class CollectorDashboardScreen extends StatefulWidget {
   final String borneId;
+  final String userName;
 
   const CollectorDashboardScreen({
     super.key,
     required this.borneId,
+    required this.userName,
   });
 
   @override
-  State<CollectorDashboardScreen> createState() =>
-      _CollectorDashboardScreenState();
+  State<CollectorDashboardScreen> createState() => _CollectorDashboardScreenState();
 }
 
 class _CollectorDashboardScreenState extends State<CollectorDashboardScreen> {
-  double _cpuUsage = 45.0;
-  double _ramUsage = 60.0;
-  double _temperature = 42.0;
-  double _batteryLevel = 85.0;
-  double _healthScore = 92.0;
+  final RecyOSService _recyService = RecyOSService();
+  StreamSubscription? _dashboardSubscription; // ✅ Pour éviter le crash au dispose
 
+  double _cpuUsage = 0.0;
+  double _ramUsage = 0.0;
+  double _temperature = 0.0;
+  double _batteryLevel = 0.0;
+  double _healthScore = 0.0;
+
+  // ✅ Strictement les 3 bacs demandés
   Map<String, double> _binLevels = {
-    'Plastique': 75.0,
-   // 'Metal': 45.0,
-    'Papier': 90.0,
-    'Autres': 60.0,
+    'Plastique': 0.0,
+    'Papier': 0.0,
+    'Non-recyclable': 0.0,
   };
 
-  Timer? _sensorTimer;
-
   static const Color _greenPrimary = Color(0xFF00C853);
-  static const Color _greenLight = Color(0xFFE8F5E9);
   static const Color _redAlert = Color(0xFFEF5350);
   static const Color _orangeWarning = Color(0xFFFFA726);
   static const Color _pinkButton = Color(0xFFF4C2C2);
@@ -40,29 +41,38 @@ class _CollectorDashboardScreenState extends State<CollectorDashboardScreen> {
   @override
   void initState() {
     super.initState();
-    _startSensorSimulation();
+    _recyService.sendAction("REQUEST_DASHBOARD_DATA", {"borne_id": widget.borneId});
+
+    // ✅ Sauvegarde de la subscription pour pouvoir l'annuler
+    _dashboardSubscription = _recyService.messageStream.listen((data) {
+      if (data['type'] == 'DASHBOARD_UPDATE' && data['data'] != null) {
+        if (!mounted) return; // ✅ Sécurité anti-crash
+        setState(() {
+          final d = data['data'];
+          _healthScore = (d['health_score'] ?? 0.0).toDouble();
+          _cpuUsage = (d['cpu_usage'] ?? 0.0).toDouble();
+          _ramUsage = (d['ram_usage'] ?? 0.0).toDouble();
+          _temperature = (d['temperature'] ?? 0.0).toDouble();
+          _batteryLevel = (d['battery_level'] ?? 0.0).toDouble();
+          
+          // ✅ Filtrage strict pour n'afficher QUE les 3 bacs demandés
+          if (d['bin_levels'] != null) {
+            final levels = d['bin_levels'] as Map<String, dynamic>;
+            _binLevels = {
+              'Plastique': (levels['Plastique'] ?? 0.0).toDouble(),
+              'Papier': (levels['Papier'] ?? 0.0).toDouble(),
+              'Non-recyclable': (levels['Non-recyclable'] ?? 0.0).toDouble(),
+            };
+          }
+        });
+      }
+    });
   }
 
   @override
   void dispose() {
-    _sensorTimer?.cancel();
+    _dashboardSubscription?.cancel(); // ✅ Annulation propre pour éviter l'erreur setState after dispose
     super.dispose();
-  }
-
-  void _startSensorSimulation() {
-    _sensorTimer = Timer.periodic(const Duration(seconds: 3), (timer) {
-      setState(() {
-        _binLevels.updateAll((key, value) {
-          final random = Random();
-          final change = random.nextDouble() * 10 - 5;
-          return (value + change).clamp(0.0, 100.0);
-        });
-        _cpuUsage = 30 + Random().nextDouble() * 40;
-        _ramUsage = 50 + Random().nextDouble() * 30;
-        _temperature = 35 + Random().nextDouble() * 20;
-        _batteryLevel = 80 + Random().nextDouble() * 15;
-      });
-    });
   }
 
   Color _getBinColor(double level) {
@@ -78,19 +88,23 @@ class _CollectorDashboardScreenState extends State<CollectorDashboardScreen> {
   }
 
   void _finishTask() {
+    _recyService.sendAction("COLLECTOR_FINISH_TASK", {
+      "borne_id": widget.borneId,
+      "user_name": widget.userName,
+      "timestamp": DateTime.now().toIso8601String(),
+    });
+
     showDialog(
       context: context,
       builder: (context) => AlertDialog(
         title: const Text('Confirmer la fin de tâche'),
-        content: const Text('Avez-vous vidé tous les bacs ?'),
+        content: const Text('Avez-vous vidé tous les bacs et réinitialisé les capteurs ?'),
         actions: [
-          TextButton(
-              onPressed: () => Navigator.pop(context),
-              child: const Text('Annuler')),
+          TextButton(onPressed: () => Navigator.pop(context), child: const Text('Annuler')),
           ElevatedButton(
             onPressed: () {
               Navigator.pop(context);
-              Navigator.pop(context);
+              Navigator.popUntil(context, (route) => route.isFirst);
             },
             style: ElevatedButton.styleFrom(backgroundColor: _greenPrimary),
             child: const Text('Confirmer'),
@@ -101,20 +115,23 @@ class _CollectorDashboardScreenState extends State<CollectorDashboardScreen> {
   }
 
   void _exitTask() {
+    _recyService.sendAction("COLLECTOR_EXIT_TASK", {
+      "borne_id": widget.borneId,
+      "user_name": widget.userName,
+      "timestamp": DateTime.now().toIso8601String(),
+    });
+
     showDialog(
       context: context,
       builder: (context) => AlertDialog(
         title: const Text('Quitter sans terminer'),
-        content:
-            const Text('Les données actuelles seront envoyées au serveur.'),
+        content: const Text('Les données de la session en cours seront sauvegardées et la borne reviendra en mode citoyen.'),
         actions: [
-          TextButton(
-              onPressed: () => Navigator.pop(context),
-              child: const Text('Annuler')),
+          TextButton(onPressed: () => Navigator.pop(context), child: const Text('Annuler')),
           ElevatedButton(
             onPressed: () {
               Navigator.pop(context);
-              Navigator.pop(context);
+              Navigator.popUntil(context, (route) => route.isFirst);
             },
             style: ElevatedButton.styleFrom(backgroundColor: _pinkButton),
             child: const Text('Quitter'),
@@ -130,7 +147,6 @@ class _CollectorDashboardScreenState extends State<CollectorDashboardScreen> {
       backgroundColor: Colors.white,
       body: Column(
         children: [
-          // Header avec logo et langue
           Padding(
             padding: const EdgeInsets.fromLTRB(20, 12, 20, 8),
             child: Row(
@@ -138,16 +154,9 @@ class _CollectorDashboardScreenState extends State<CollectorDashboardScreen> {
               children: [
                 Row(
                   children: [
-                    Icon(Icons.eco, size: 26, color: _greenPrimary),
+                    const Icon(Icons.eco, size: 26, color: _greenPrimary),
                     const SizedBox(width: 8),
-                    const Text(
-                      'Recystation',
-                      style: TextStyle(
-                        fontSize: 19,
-                        fontWeight: FontWeight.w700,
-                        color: _greenPrimary,
-                      ),
-                    ),
+                    const Text('Recystation', style: TextStyle(fontSize: 19, fontWeight: FontWeight.w700, color: _greenPrimary)),
                   ],
                 ),
                 const Row(
@@ -163,7 +172,6 @@ class _CollectorDashboardScreenState extends State<CollectorDashboardScreen> {
             ),
           ),
 
-          // Identité du videur et santé globale sur une même ligne
           Padding(
             padding: const EdgeInsets.fromLTRB(20, 0, 24, 6),
             child: Row(
@@ -171,115 +179,52 @@ class _CollectorDashboardScreenState extends State<CollectorDashboardScreen> {
               children: [
                 Row(
                   children: [
-                    const Text(
-                      'VIDEUR',
-                      style: TextStyle(
-                        fontSize: 14,
-                        fontWeight: FontWeight.bold,
-                        color: Colors.grey,
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Text(
-                      widget.borneId,
-                      style: const TextStyle(
-                        fontSize: 14,
-                        color: Colors.grey,
-                      ),
-                    ),
+                    Text(widget.userName, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Colors.black87)),
+                    const SizedBox(width: 12),
+                    const Text('•', style: TextStyle(fontSize: 16, color: Colors.grey)),
+                    const SizedBox(width: 12),
+                    Text(widget.borneId, style: const TextStyle(fontSize: 14, color: Colors.grey)),
                   ],
                 ),
-                const SizedBox(width: 50),
-                Text(
-                  'SANTÉ GLOBALE: ${_healthScore.toStringAsFixed(0)}%',
-                  style: const TextStyle(
-                    fontSize: 14,
-                    fontWeight: FontWeight.w600,
-                    color: _greenPrimary,
-                  ),
-                ),
-                
+                Text('SANTÉ: ${_healthScore.toStringAsFixed(0)}%', style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: _greenPrimary)),
                 const Icon(Icons.check_circle, color: _greenPrimary, size: 20),
               ],
             ),
           ),
-
           const Divider(height: 1, thickness: 1),
 
-          // Contenu principal
           Expanded(
             child: Padding(
               padding: const EdgeInsets.all(24),
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  // COLONNE GAUCHE : Diagnostic Rapide
                   Expanded(
                     flex: 1,
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        const SizedBox(height: 20),
-                        const Text(
-                          'DIAGNOSTIC RAPIDE',
-                          style: TextStyle(
-                            fontSize: 16,
-                            fontWeight: FontWeight.w900,
-                            color: Colors.black87,
-                          ),
-                        ),
-                        const SizedBox(height: 16),
-
-                        // Grille 2x2 compacte
+                        const Text('DIAGNOSTIC RAPIDE', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w900, color: Colors.black87)),
+                        const SizedBox(height: 24), // ✅ Plus d'espace
                         Expanded(
                           child: Column(
                             children: [
                               Expanded(
                                 child: Row(
                                   children: [
-                                    Expanded(
-                                      child: _buildDiagnosticCard(
-                                        icon: Icons.memory,
-                                        label: 'CPU',
-                                        value: _cpuUsage,
-                                        color: _getDiagnosticColor(_cpuUsage),
-                                      ),
-                                    ),
-                                    const SizedBox(width: 10),
-                                    Expanded(
-                                      child: _buildDiagnosticCard(
-                                        icon: Icons.storage,
-                                        label: 'RAM',
-                                        value: _ramUsage,
-                                        color: _getDiagnosticColor(_ramUsage),
-                                      ),
-                                    ),
+                                    Expanded(child: _buildDiagnosticCard(icon: Icons.memory, label: 'CPU', value: _cpuUsage, color: _getDiagnosticColor(_cpuUsage))),
+                                    const SizedBox(width: 16), // ✅ Plus d'espace
+                                    Expanded(child: _buildDiagnosticCard(icon: Icons.storage, label: 'RAM', value: _ramUsage, color: _getDiagnosticColor(_ramUsage))),
                                   ],
                                 ),
                               ),
-                              const SizedBox(height: 10),
+                              const SizedBox(height: 24), // ✅ Plus d'espace
                               Expanded(
                                 child: Row(
                                   children: [
-                                    Expanded(
-                                      child: _buildDiagnosticCard(
-                                        icon: Icons.thermostat,
-                                        label: 'TEMP.',
-                                        value: _temperature,
-                                        color:
-                                            _getDiagnosticColor(_temperature),
-                                      ),
-                                    ),
-                                    const SizedBox(width: 10),
-                                    Expanded(
-                                      child: _buildDiagnosticCard(
-                                        icon: Icons.battery_charging_full,
-                                        label: 'BATTERY',
-                                        value: _batteryLevel,
-                                        color:
-                                            _getDiagnosticColor(_batteryLevel),
-                                      ),
-                                    ),
+                                    Expanded(child: _buildDiagnosticCard(icon: Icons.thermostat, label: 'TEMP.', value: _temperature, color: _getDiagnosticColor(_temperature))),
+                                    const SizedBox(width: 16), // ✅ Plus d'espace
+                                    Expanded(child: _buildDiagnosticCard(icon: Icons.battery_charging_full, label: 'BATTERY', value: _batteryLevel, color: _getDiagnosticColor(_batteryLevel))),
                                   ],
                                 ),
                               ),
@@ -289,65 +234,30 @@ class _CollectorDashboardScreenState extends State<CollectorDashboardScreen> {
                       ],
                     ),
                   ),
-
-                  const SizedBox(width: 25),
-
-                  // COLONNE DROITE : État des Bacs
+                  const SizedBox(width: 32), // ✅ Plus d'espace entre les colonnes
                   Expanded(
                     flex: 1,
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        const Text(
-                          'ÉTAT DES BACS',
-                          style: TextStyle(
-                            fontSize: 16,
-                            fontWeight: FontWeight.w900,
-                            color: Colors.black87,
-                          ),
-                        ),
-                        const SizedBox(height: 16),
-
-                        // Liste des bacs avec barres horizontales
+                        const Text('ÉTAT DES BACS', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w900, color: Colors.black87)),
+                        const SizedBox(height: 24),
                         Expanded(
-                          child: Column(
+                          child: ListView(
                             children: _binLevels.entries.map((entry) {
-                              return Expanded(
-                                child: _buildBinRow(
-                                  name: entry.key,
-                                  level: entry.value,
-                                  color: _getBinColor(entry.value),
-                                ),
-                              );
+                              return _buildBinRow(name: entry.key, level: entry.value, color: _getBinColor(entry.value));
                             }).toList(),
                           ),
                         ),
-
-                        const SizedBox(height: 20),
-
-                        // Boutons d'action
+                        const SizedBox(height: 24),
                         Row(
                           children: [
-                            
-                            const SizedBox(width: 18),
                             Expanded(
-                              child: _buildActionButton(
-                                label: 'TERMINER LA TÂCHE',
-                                color: _greenPrimary,
-                                textColor: Colors.white,
-                                onPressed: _finishTask,
-                              ),
+                              child: _buildActionButton(label: 'TERMINER LA TÂCHE', color: _greenPrimary, textColor: Colors.white, onPressed: _finishTask),
                             ),
-                            
-                            
                             const SizedBox(width: 18),
                             Expanded(
-                              child: _buildActionButton(
-                                label: 'EXIT',
-                                color: const Color.fromARGB(153, 246, 78, 78),
-                                textColor: Color.fromARGB(221, 237, 3, 3),
-                                onPressed: _exitTask,
-                              ),
+                              child: _buildActionButton(label: 'EXIT', color: const Color.fromARGB(153, 246, 78, 78), textColor: const Color.fromARGB(221, 237, 3, 3), onPressed: _exitTask),
                             ),
                           ],
                         ),
@@ -363,90 +273,43 @@ class _CollectorDashboardScreenState extends State<CollectorDashboardScreen> {
     );
   }
 
-  Widget _buildDiagnosticCard({
-    required IconData icon,
-    required String label,
-    required double value,
-    required Color color,
-  }) {
+  Widget _buildDiagnosticCard({required IconData icon, required String label, required double value, required Color color}) {
     return Container(
-      decoration: BoxDecoration(
-        border: Border.all(color: color.withOpacity(0.5), width: 1.5),
-        borderRadius: BorderRadius.circular(8),
-      ),
+      decoration: BoxDecoration(border: Border.all(color: color.withOpacity(0.5), width: 1.5), borderRadius: BorderRadius.circular(12)), // ✅ Arrondi plus doux
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          Icon(icon, size: 28, color: color),
+          Icon(icon, size: 32, color: color), // ✅ Icône légèrement plus grande
+          const SizedBox(height: 8),
+          Text(label, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: color)),
           const SizedBox(height: 4),
-          Text(
-            label,
-            style: TextStyle(
-              fontSize: 12,
-              fontWeight: FontWeight.w600,
-              color: color,
-            ),
-          ),
-          Text(
-            '${value.toStringAsFixed(0)}%',
-            style: TextStyle(
-              fontSize: 16,
-              fontWeight: FontWeight.bold,
-              color: color,
-            ),
-          ),
+          Text('${value.toStringAsFixed(0)}%', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: color)),
         ],
       ),
     );
   }
 
-  Widget _buildBinRow({
-    required String name,
-    required double level,
-    required Color color,
-  }) {
-    return Container(
-      margin: const EdgeInsets.only(bottom: 12),
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-      decoration: BoxDecoration(
-        color: Colors.grey[50],
-        borderRadius: BorderRadius.circular(8),
-      ),
-      child: Row(
+  Widget _buildBinRow({required String name, required double level, required Color color}) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 28), // ✅ Beaucoup plus d'espace entre les bacs
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          SizedBox(
-            width: 60,
-            child: Text(
-              name,
-              style: const TextStyle(
-                fontSize: 14,
-                fontWeight: FontWeight.w600,
-                color: Colors.black87,
-              ),
-            ),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text(name, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: Colors.black87)),
+              Text('${level.toStringAsFixed(1)}%', style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: color)),
+            ],
           ),
-          Expanded(
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(6),
-              child: LinearProgressIndicator(
-                value: level / 100,
-                backgroundColor: Colors.grey[300],
-                valueColor: AlwaysStoppedAnimation<Color>(color),
-                minHeight: 20,
-              ),
-            ),
-          ),
-          const SizedBox(width: 12),
-          SizedBox(
-            width: 50,
-            child: Text(
-              '${level.toStringAsFixed(1)}%',
-              style: TextStyle(
-                fontSize: 14,
-                fontWeight: FontWeight.bold,
-                color: color,
-              ),
-              textAlign: TextAlign.right,
+          const SizedBox(height: 8),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(10), // ✅ Barre plus arrondie
+            child: LinearProgressIndicator(
+              value: level > 100 ? 1.0 : level / 100, 
+              backgroundColor: Colors.grey[200], 
+              valueColor: AlwaysStoppedAnimation<Color>(color), 
+              minHeight: 24, // ✅ Barre plus épaisse pour mieux "respirer"
             ),
           ),
         ],
@@ -454,34 +317,18 @@ class _CollectorDashboardScreenState extends State<CollectorDashboardScreen> {
     );
   }
 
-  Widget _buildActionButton({
-    required String label,
-    required Color color,
-    required Color textColor,
-    Color? borderColor,
-    required VoidCallback onPressed,
-  }) {
+  Widget _buildActionButton({required String label, required Color color, required Color textColor, Color? borderColor, required VoidCallback onPressed}) {
     return ElevatedButton(
       onPressed: onPressed,
       style: ElevatedButton.styleFrom(
         backgroundColor: color,
         foregroundColor: textColor,
         elevation: 0,
-        side: borderColor != null
-            ? BorderSide(color: borderColor, width: 2)
-            : null,
-        padding: const EdgeInsets.symmetric(vertical: 12),
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(25),
-        ),
+        side: borderColor != null ? BorderSide(color: borderColor, width: 2) : null,
+        padding: const EdgeInsets.symmetric(vertical: 16), // ✅ Boutons un peu plus hauts
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(25)),
       ),
-      child: Text(
-        label,
-        style: const TextStyle(
-          fontSize: 14,
-          fontWeight: FontWeight.w700,
-        ),
-      ),
+      child: Text(label, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
     );
   }
 }

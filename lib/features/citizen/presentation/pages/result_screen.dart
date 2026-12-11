@@ -1,23 +1,25 @@
 import 'package:flutter/material.dart';
-import 'deposit_screen.dart'; // Ajuste le chemin si nécessaire
+import 'deposit_screen.dart';
 import 'deposit_page.dart';
+import '../../../../recos_service.dart';
 
 class WasteResultScreen extends StatelessWidget {
   final String wasteType;
   final double confidence;
   final int pointsGained;
 
-  const WasteResultScreen({
+WasteResultScreen({
     super.key,
     required this.wasteType,
     required this.confidence,
-    this.pointsGained = 15, // Valeur par défaut simulée
+    this.pointsGained = 15,
   });
 
   static const Color _greenPrimary = Color(0xFF00C853);
   static const Color _yellowAccent = Color(0xFFFFC107);
 
-  // Détermine si le déchet est considéré comme "propre" selon la confiance et le type
+  final RecyOSService _recyService = RecyOSService();
+
   bool get _isClean => confidence >= 0.70 && wasteType != 'Non Recyclable';
 
   @override
@@ -26,7 +28,6 @@ class WasteResultScreen extends StatelessWidget {
       backgroundColor: Colors.white,
       body: Stack(
         children: [
-          // Feuilles décoratives en arrière-plan (subtiles)
           Positioned(
             top: 100,
             left: 30,
@@ -52,10 +53,8 @@ class WasteResultScreen extends StatelessWidget {
                 size: 90, color: _greenPrimary.withOpacity(0.08)),
           ),
 
-          // Contenu principal
           Column(
             children: [
-              // Header
               Padding(
                 padding: const EdgeInsets.fromLTRB(20, 12, 20, 8),
                 child: Row(
@@ -91,7 +90,6 @@ class WasteResultScreen extends StatelessWidget {
 
               const Divider(height: 1, thickness: 1),
 
-              // Contenu central
               Expanded(
                 child: Padding(
                   padding: const EdgeInsets.all(24),
@@ -99,15 +97,12 @@ class WasteResultScreen extends StatelessWidget {
                     children: [
                       const SizedBox(height: 40),
 
-                      // 1. Badge trophée + Cercle RecyCoins
                       Row(
                         mainAxisAlignment: MainAxisAlignment.center,
                         children: [
-                          // Badge trophée avec lauriers
                           Stack(
                             alignment: Alignment.center,
                             children: [
-                              // Laurier gauche
                               Positioned(
                                 left: -10,
                                 child: Icon(
@@ -116,7 +111,6 @@ class WasteResultScreen extends StatelessWidget {
                                   color: Colors.green.withOpacity(0.5),
                                 ),
                               ),
-                              // Laurier droite
                               Positioned(
                                 right: -10,
                                 child: Transform.flip(
@@ -128,7 +122,6 @@ class WasteResultScreen extends StatelessWidget {
                                   ),
                                 ),
                               ),
-                              // Trophée central
                               Container(
                                 padding: const EdgeInsets.all(20),
                                 decoration: BoxDecoration(
@@ -145,7 +138,6 @@ class WasteResultScreen extends StatelessWidget {
                           ),
                           const SizedBox(width: 50),
 
-                          // Cercle RecyCoins
                           Container(
                             width: 150,
                             height: 150,
@@ -191,11 +183,9 @@ class WasteResultScreen extends StatelessWidget {
 
                       const SizedBox(height: 60),
 
-                      // 2. Informations : Type de déchet et État du déchet (Capsules)
                       Row(
                         mainAxisAlignment: MainAxisAlignment.center,
                         children: [
-                          // Capsule 1 : Type de déchet
                           Container(
                             padding: const EdgeInsets.symmetric(
                                 horizontal: 24, vertical: 16),
@@ -214,7 +204,6 @@ class WasteResultScreen extends StatelessWidget {
                           ),
                           const SizedBox(width: 16),
 
-                          // Capsule 2 : État du déchet (Dynamique avec icône)
                           Container(
                             padding: const EdgeInsets.symmetric(
                                 horizontal: 20, vertical: 14),
@@ -260,13 +249,12 @@ class WasteResultScreen extends StatelessWidget {
 
                       const Spacer(),
 
-                      // 3. Boutons Continuer et Terminer
                       Row(
                         children: [
-                          // Bouton CONTINUER (outline)
                           Expanded(
                             child: OutlinedButton(
                               onPressed: () {
+                                _recyService.sendAction("CONTINUE_WASTE_DEPOSIT", {});
                                 Navigator.pushReplacement(
                                   context,
                                   MaterialPageRoute(
@@ -295,10 +283,15 @@ class WasteResultScreen extends StatelessWidget {
                             ),
                           ),
                           const SizedBox(width: 20),
-                          // Bouton TERMINER (plein)
                           Expanded(
                             child: ElevatedButton(
                               onPressed: () {
+                                _recyService.sendAction("FINISH_WASTE_DEPOSIT", {
+                                  "total_recycoins": pointsGained,
+                                  "waste_count": 1,
+                                  "has_impurities": !_isClean,
+                                });
+
                                 Navigator.pushReplacement(
                                   context,
                                   MaterialPageRoute(

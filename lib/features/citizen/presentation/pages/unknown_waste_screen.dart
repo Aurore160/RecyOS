@@ -1,16 +1,17 @@
 import 'package:flutter/material.dart';
 import 'result_screen.dart';
+import '../../../../recos_service.dart';
 
 class ManualChoiceScreen extends StatelessWidget {
-  const ManualChoiceScreen({super.key});
+  ManualChoiceScreen({super.key});
 
   static const Color _greenPrimary = Color(0xFF00C853);
   static const Color _greenDark = Color(0xFF00A844);
   static const Color _yellowAccent = Color(0xFFFFC107);
   static const Color _redAlert = Color(0xFFEF5350);
 
-  // Liste des types de déchets traités par la borne
-  // (À rendre dynamique plus tard selon la configuration de chaque borne)
+  final RecyOSService _recyService = RecyOSService();
+
   static const List<Map<String, dynamic>> wasteTypes = [
     {
       'label': 'Plastique',
@@ -35,7 +36,6 @@ class ManualChoiceScreen extends StatelessWidget {
       backgroundColor: _greenPrimary,
       body: Column(
         children: [
-          // Header
           Padding(
             padding: const EdgeInsets.fromLTRB(20, 12, 20, 8),
             child: Row(
@@ -70,11 +70,9 @@ class ManualChoiceScreen extends StatelessWidget {
 
           const Spacer(),
 
-          // Contenu central
           Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              // Titre
               const Padding(
                 padding: EdgeInsets.symmetric(horizontal: 40),
                 child: Text(
@@ -92,7 +90,6 @@ class ManualChoiceScreen extends StatelessWidget {
                 padding: EdgeInsets.symmetric(horizontal: 60),
                 child: Text(
                   'Aidez, l\'IA à plus connaitre les types de déchets en lui rendant plus intelligents et autonomes par une meilleure analyse et une plus grande précision.\n Si vous êtes sûr(e) du type de déchet, veuillez le confirmer ci-dessous :',
-                  
                   style: TextStyle(
                     fontSize: 16,
                     color: Colors.white70,
@@ -102,7 +99,6 @@ class ManualChoiceScreen extends StatelessWidget {
               ),
               const SizedBox(height: 50),
 
-              // 3 Cartes de choix
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 40),
                 child: Row(
@@ -123,7 +119,6 @@ class ManualChoiceScreen extends StatelessWidget {
 
           const Spacer(),
 
-          // Bouton Annuler en bas
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 40, vertical: 40),
             child: SizedBox(
@@ -163,14 +158,22 @@ class ManualChoiceScreen extends StatelessWidget {
     return Expanded(
       child: GestureDetector(
         onTap: () {
-          // Choix manuel = confiance maximale (100%)
+          final points = wasteType == 'Non Recyclable' ? 0 : 15;
+
+          _recyService.sendAction("MANUAL_WASTE_CHOICE", {
+            "waste_type": wasteType,
+            "confidence": 1.0,
+            "points_gained": points,
+            "timestamp": DateTime.now().toIso8601String(),
+          });
+
           Navigator.pushReplacement(
             context,
             MaterialPageRoute(
               builder: (context) => WasteResultScreen(
                 wasteType: wasteType,
                 confidence: 1.0,
-                pointsGained: wasteType == 'Non Recyclable' ? 0 : 15,
+                pointsGained: points,
               ),
             ),
           );

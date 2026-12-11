@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import '../collector/presentation/pages/collector_auth_screen.dart';
-import '../technician/presentation/pages/tech_auth_screen.dart';
+import '../technician/presentation/pages/tech_login_screen.dart';
 
 class RoleSelectionScreen extends StatelessWidget {
   const RoleSelectionScreen({super.key});

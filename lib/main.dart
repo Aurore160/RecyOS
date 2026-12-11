@@ -1,8 +1,11 @@
 import 'package:flutter/material.dart';
 import 'core/router/app_router.dart';
+import 'recos_service.dart';
 
-void main() {
+void main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  print("🚀 Démarrage de l'application Recystation Borne...");
+  RecyOSService().connect();
 
   // Force le mode paysage pour l'écran 12" de la borne
   // (à ajuster selon l'orientation réelle de ton écran)

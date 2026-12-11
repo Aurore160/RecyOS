@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'collector_otp_screen.dart';
+import 'collector_login_screen.dart';
 import '../../../technician/presentation/pages/tech_otp_screen.dart';
 
 class AuthenticationMethodScreen extends StatelessWidget {

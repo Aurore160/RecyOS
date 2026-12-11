@@ -1,8 +1,11 @@
 import 'package:flutter/material.dart';
-import 'deposit_screen.dart'; // Conserve ton import d'origine
-import 'charging_ports_screen.dart';
+import 'dart:async';
+import 'deposit_screen.dart'; // Ton import d'origine conservé
+import 'charging_ports_screen.dart'; // Ton import d'origine conservé
+import '../../../../recos_service.dart';
 
-class UserDashboardScreen extends StatelessWidget {
+// ✅ CORRECTION : Doit être un StatefulWidget pour écouter la réponse du serveur
+class UserDashboardScreen extends StatefulWidget {
   final String userName;
   final int recyCoins;
 
@@ -12,8 +15,43 @@ class UserDashboardScreen extends StatelessWidget {
     required this.recyCoins,
   });
 
+  @override
+  State<UserDashboardScreen> createState() => _UserDashboardScreenState();
+}
+
+class _UserDashboardScreenState extends State<UserDashboardScreen> {
   static const Color _greenPrimary = Color(0xFF00C853);
   static const Color _yellowAccent = Color(0xFFFFC107);
+
+  final RecyOSService _recyService = RecyOSService();
+  StreamSubscription<Map<String, dynamic>>? _messageSubscription;
+
+  @override
+  void initState() {
+    super.initState();
+    
+    // ✅ Écouter les ordres du système pour changer d'écran
+    _messageSubscription = _recyService.messageStream.listen((data) {
+      if (data['type'] == 'STATE_UPDATE' && data['data'] != null) {
+        final etat = data['data']['etat'].toString();
+        
+        // Quand le serveur confirme le début du dépôt, on navigue
+        if (etat == 'WASTE_DEPOSIT_STARTED') {
+          Navigator.pushReplacement(
+            context,
+            MaterialPageRoute(builder: (context) => const UserWasteAnalysisScreen()),
+          );
+        }
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    // ✅ Annuler l'écoute pour éviter les fuites de mémoire
+    _messageSubscription?.cancel();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -21,7 +59,6 @@ class UserDashboardScreen extends StatelessWidget {
       backgroundColor: Colors.white,
       body: Column(
         children: [
-          // Header
           Padding(
             padding: const EdgeInsets.fromLTRB(20, 12, 20, 8),
             child: Row(
@@ -56,43 +93,36 @@ class UserDashboardScreen extends StatelessWidget {
 
           const Divider(height: 1, thickness: 1),
 
-          // Contenu principal avec Stack pour l'arrière-plan animé
           Expanded(
             child: Padding(
               padding: const EdgeInsets.all(24),
               child: Stack(
                 children: [
-                  // 1. Arrière-plan animé (icônes éparpillées)
                   const _AnimatedBackground(),
 
-                  // 2. Contenu au premier plan
                   Center(
-                    // FittedBox garantit qu'il n'y a jamais de débordement (overflow) sur les petits écrans
                     child: FittedBox(
                       fit: BoxFit.scaleDown,
                       child: Column(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          // LIGNE 1 : Zone Déchet (500px) + Infos Utilisateur & RecyCoins
                           Row(
                             mainAxisSize: MainAxisSize.min,
                             crossAxisAlignment: CrossAxisAlignment.center,
                             children: [
-                              // Zone "Tu peux jeter tes déchets" (Largeur fixe 500px)
                               Container(
                                 width: 500,
                                 height: 250,
                                 decoration: BoxDecoration(
                                   color: Colors.grey[50],
                                   borderRadius: BorderRadius.circular(20),
-                                  border: Border.all(
-                                      color: _greenPrimary, width: 3),
+                                  border: Border.all(color: _greenPrimary, width: 3),
                                 ),
                                 child: Column(
                                   mainAxisAlignment: MainAxisAlignment.center,
                                   children: [
                                     const Text(
-                                      'TU PEUX JETER TES DÉCHETS\nDANS LA POUBELLE',
+                                      'TU PEUX JETER TES DÉCHETS\nDANS LA POUBELLE UN A UN \npour GAGNER DES RecyCoins !\nET FACILITE LE RECYCLAGE !',
                                       style: TextStyle(
                                         fontSize: 22,
                                         fontWeight: FontWeight.w600,
@@ -109,47 +139,36 @@ class UserDashboardScreen extends StatelessWidget {
                                   ],
                                 ),
                               ),
-
                               const SizedBox(width: 40),
-
-                              // Zone Infos Utilisateur & RecyCoins
                               Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
-                                  // Message de bienvenue agrandi
                                   Row(
                                     children: [
                                       const Text(
                                         'Bonjour, ',
-                                        style: TextStyle(
-                                            fontSize: 35,
-                                            color: Colors.black87),
+                                        style: TextStyle(fontSize: 35, color: Colors.black87),
                                       ),
                                       Text(
-                                        userName,
+                                        widget.userName,
                                         style: const TextStyle(
-                                          fontSize: 40, // Taille agrandie
+                                          fontSize: 40,
                                           fontWeight: FontWeight.w900,
                                           color: _greenPrimary,
                                         ),
                                       ),
                                       const SizedBox(width: 12),
-                                      const Icon(Icons.emoji_events,
-                                          color: _yellowAccent, size: 50),
+                                      const Icon(Icons.emoji_events, color: _yellowAccent, size: 50),
                                     ],
                                   ),
                                   const SizedBox(height: 30),
-
-                                  // Carte RecyCoins
                                   Container(
                                     width: 420,
-                                    padding: const EdgeInsets.symmetric(
-                                        vertical: 20, horizontal: 24),
+                                    padding: const EdgeInsets.symmetric(vertical: 20, horizontal: 24),
                                     decoration: BoxDecoration(
                                       color: Colors.grey[100],
                                       borderRadius: BorderRadius.circular(16),
-                                      border:
-                                          Border.all(color: Colors.grey[300]!),
+                                      border: Border.all(color: Colors.grey[300]!),
                                     ),
                                     child: Row(
                                       children: [
@@ -159,30 +178,21 @@ class UserDashboardScreen extends StatelessWidget {
                                             color: _yellowAccent,
                                             shape: BoxShape.circle,
                                           ),
-                                          child: const Icon(
-                                              Icons.toll_rounded,
-                                              color: Colors.white,
-                                              size: 40),
+                                          child: const Icon(Icons.toll_rounded, color: Colors.white, size: 40),
                                         ),
                                         const SizedBox(width: 20),
                                         Column(
-                                          crossAxisAlignment:
-                                              CrossAxisAlignment.start,
+                                          crossAxisAlignment: CrossAxisAlignment.start,
                                           children: [
                                             const Text(
                                               'Tes RecyCoins',
-                                              style: TextStyle(
-                                                  fontSize: 16,
-                                                  color: Colors.black54),
+                                              style: TextStyle(fontSize: 16, color: Colors.black54),
                                             ),
                                             Text(
-                                              recyCoins
-                                                  .toString()
-                                                  .replaceAllMapped(
-                                                    RegExp(
-                                                        r'(\d{1,3})(?=(\d{3})+(?!\d))'),
-                                                    (Match m) => '${m[1]},',
-                                                  ),
+                                              widget.recyCoins.toString().replaceAllMapped(
+                                                RegExp(r'(\d{1,3})(?=(\d{3})+(?!\d))'),
+                                                (Match m) => '${m[1]},',
+                                              ),
                                               style: const TextStyle(
                                                 fontSize: 40,
                                                 fontWeight: FontWeight.bold,
@@ -201,7 +211,6 @@ class UserDashboardScreen extends StatelessWidget {
 
                           const SizedBox(height: 40),
 
-                          // LIGNE 2 : Les 3 boutons en ligne horizontale
                           Row(
                             mainAxisSize: MainAxisSize.min,
                             children: [
@@ -212,13 +221,9 @@ class UserDashboardScreen extends StatelessWidget {
                                 color: _greenPrimary,
                                 textColor: Colors.white,
                                 onPressed: () {
-                                  Navigator.push(
-                                    context,
-                                    MaterialPageRoute(
-                                      builder: (context) =>
-                                          const UserWasteAnalysisScreen(), // Nom préservé
-                                    ),
-                                  );
+                                  // 1. Envoie l'action au serveur
+                                  _recyService.sendAction("START_WASTE_DEPOSIT", {"user": widget.userName});
+                                  // 2. La navigation se fera automatiquement via le listener initState quand le serveur répondra 'WASTE_DEPOSIT_STARTED'
                                 },
                               ),
                               const SizedBox(width: 20),
@@ -229,12 +234,11 @@ class UserDashboardScreen extends StatelessWidget {
                                 color: _yellowAccent,
                                 textColor: Colors.white,
                                 onPressed: () {
+                                  // ✅ CORRECTION : Navigation directe. 
+                                  // ChargingPortsScreen s'occupera lui-même d'envoyer "REQUEST_CHARGING_PORTS" et d'écouter la réponse.
                                   Navigator.push(
                                     context,
-                                    MaterialPageRoute(
-                                      builder: (context) =>
-                                          const ChargingPortsScreen(),
-                                    ),
+                                    MaterialPageRoute(builder: (context) => const ChargingPortsScreen()),
                                   );
                                 },
                               ),
@@ -247,8 +251,7 @@ class UserDashboardScreen extends StatelessWidget {
                                 textColor: Colors.red[900]!,
                                 borderColor: Colors.grey[400]!,
                                 onPressed: () {
-                                  Navigator.popUntil(
-                                      context, (route) => route.isFirst);
+                                  Navigator.popUntil(context, (route) => route.isFirst);
                                 },
                               ),
                             ],
@@ -266,7 +269,6 @@ class UserDashboardScreen extends StatelessWidget {
     );
   }
 
-  // Widget helper pour les boutons afin de garder le code propre
   Widget _buildActionButton({
     required BuildContext context,
     required String label,
@@ -277,7 +279,7 @@ class UserDashboardScreen extends StatelessWidget {
     required VoidCallback onPressed,
   }) {
     return SizedBox(
-      width: 280, // Largeur contrôlée pour l'alignement horizontal
+      width: 280,
       height: 65,
       child: ElevatedButton.icon(
         onPressed: onPressed,
@@ -286,10 +288,7 @@ class UserDashboardScreen extends StatelessWidget {
           fit: BoxFit.scaleDown,
           child: Text(
             label,
-            style: const TextStyle(
-              fontSize: 18,
-              fontWeight: FontWeight.bold,
-            ),
+            style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
           ),
         ),
         style: ElevatedButton.styleFrom(
@@ -297,9 +296,7 @@ class UserDashboardScreen extends StatelessWidget {
           foregroundColor: textColor,
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(16),
-            side: borderColor != null
-                ? BorderSide(color: borderColor, width: 2)
-                : BorderSide.none,
+            side: borderColor != null ? BorderSide(color: borderColor, width: 2) : BorderSide.none,
           ),
           elevation: 4,
         ),
@@ -309,7 +306,7 @@ class UserDashboardScreen extends StatelessWidget {
 }
 
 // ============================================================================
-// WIDGET D'ARRIÈRE-PLAN ANIMÉ
+// WIDGET D'ARRIÈRE-PLAN ANIMÉ (Ton code original conservé à 100%)
 // ============================================================================
 class _AnimatedBackground extends StatefulWidget {
   const _AnimatedBackground();
@@ -332,13 +329,11 @@ class _AnimatedBackgroundState extends State<_AnimatedBackground>
   @override
   void initState() {
     super.initState();
-    // Animation de flottement (haut/bas, gauche/droite)
     _floatController = AnimationController(
       vsync: this,
       duration: const Duration(seconds: 10),
     )..repeat(reverse: true);
 
-    // Animation de rotation lente
     _rotateController = AnimationController(
       vsync: this,
       duration: const Duration(seconds: 16),
@@ -347,14 +342,12 @@ class _AnimatedBackgroundState extends State<_AnimatedBackground>
     _floatAnim1 = Tween<Offset>(
       begin: Offset.zero,
       end: const Offset(0.1, 0.1),
-    ).animate(
-        CurvedAnimation(parent: _floatController, curve: Curves.easeInOut));
+    ).animate(CurvedAnimation(parent: _floatController, curve: Curves.easeInOut));
 
     _floatAnim2 = Tween<Offset>(
       begin: Offset.zero,
       end: const Offset(-0.1, 0.12),
-    ).animate(
-        CurvedAnimation(parent: _floatController, curve: Curves.easeInOut));
+    ).animate(CurvedAnimation(parent: _floatController, curve: Curves.easeInOut));
 
     _rotateAnim = Tween<double>(begin: 0, end: 0.30).animate(
       CurvedAnimation(parent: _rotateController, curve: Curves.linear),
@@ -372,17 +365,14 @@ class _AnimatedBackgroundState extends State<_AnimatedBackground>
   Widget build(BuildContext context) {
     return Stack(
       children: [
-        // 1. Haut Droite - Flottement
         Positioned(
           top: 40,
           right: 40,
           child: SlideTransition(
             position: _floatAnim1,
-            child: Icon(Icons.eco,
-                size: 140, color: _greenPrimary.withOpacity(0.1)),
+            child: Icon(Icons.eco, size: 140, color: _greenPrimary.withOpacity(0.1)),
           ),
         ),
-        // 2. Bas Gauche - Rotation + Flottement
         Positioned(
           bottom: 60,
           left: 40,
@@ -393,41 +383,33 @@ class _AnimatedBackgroundState extends State<_AnimatedBackground>
                 angle: _rotateAnim.value,
                 child: SlideTransition(
                   position: _floatAnim2,
-                  child: Icon(Icons.recycling,
-                      size: 160, color: _greenPrimary.withOpacity(0.1)),
+                  child: Icon(Icons.recycling, size: 160, color: _greenPrimary.withOpacity(0.1)),
                 ),
               );
             },
           ),
         ),
-        // 3. Haut Gauche - Flottement inverse
         Positioned(
           top: 150,
           left: 60,
           child: SlideTransition(
             position: _floatAnim2,
-            child: Icon(Icons.delete_outline,
-                size: 110, color: _greenPrimary.withOpacity(0.07)),
+            child: Icon(Icons.delete_outline, size: 110, color: _greenPrimary.withOpacity(0.07)),
           ),
         ),
-        // 4. Bas Droite - Statique (filigrane large)
         Positioned(
           bottom: 40,
           right: 100,
-          child: Icon(Icons.toll_rounded,
-              size: 150, color: _yellowAccent.withOpacity(0.09)),
+          child: Icon(Icons.toll_rounded, size: 150, color: _yellowAccent.withOpacity(0.09)),
         ),
-        // 5. Centre Droite - Flottement
         Positioned(
           top: 250,
           right: 80,
           child: SlideTransition(
             position: _floatAnim1,
-            child: Icon(Icons.battery_charging_full,
-                size: 100, color: _greenPrimary.withOpacity(0.07)),
+            child: Icon(Icons.battery_charging_full, size: 100, color: _greenPrimary.withOpacity(0.07)),
           ),
         ),
-        // 6. Centre Gauche - Rotation inverse
         Positioned(
           top: 300,
           left: 20,
@@ -436,8 +418,7 @@ class _AnimatedBackgroundState extends State<_AnimatedBackground>
             builder: (context, child) {
               return Transform.rotate(
                 angle: -_rotateAnim.value,
-                child: Icon(Icons.solar_power,
-                    size: 90, color: _greenPrimary.withOpacity(0.05)),
+                child: Icon(Icons.solar_power, size: 90, color: _greenPrimary.withOpacity(0.05)),
               );
             },
           ),
